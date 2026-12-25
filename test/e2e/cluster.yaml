@@ -1,0 +1,148 @@
+# What the test puts into its cluster, after the image and the times are filled in.
+apiVersion: v1
+kind: Namespace
+metadata: {name: e2e}
+---
+apiVersion: storage.k8s.io/v1
+kind: CSIDriver
+metadata: {name: shared.ccm-e2e}
+spec:
+  attachRequired: true
+  podInfoOnMount: false
+  fsGroupPolicy: None
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: storage, namespace: e2e}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: e2e-storage}
+rules:
+  - {apiGroups: [""], resources: [persistentvolumes], verbs: [get, list, watch, patch]}
+  - {apiGroups: [storage.k8s.io], resources: [csinodes], verbs: [get, list, watch]}
+  - {apiGroups: [storage.k8s.io], resources: [volumeattachments], verbs: [get, list, watch, patch]}
+  - {apiGroups: [storage.k8s.io], resources: [volumeattachments/status], verbs: [patch]}
+  - {apiGroups: [coordination.k8s.io], resources: [leases], verbs: [get, list, watch, create, update, patch, delete]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: e2e-storage}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: e2e-storage}
+subjects: [{kind: ServiceAccount, name: storage, namespace: e2e}]
+---
+# One pod per node mounts the volumes there. Its attacher, of which one leads, is
+# the part that answers to VolumeAttachment objects.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: storage, namespace: e2e}
+spec:
+  selector: {matchLabels: {app: storage}}
+  template:
+    metadata: {labels: {app: storage}}
+    spec:
+      serviceAccountName: storage
+      priorityClassName: system-node-critical
+      tolerations: [{key: node-role.kubernetes.io/control-plane, operator: Exists}]
+      terminationGracePeriodSeconds: 5
+      containers:
+        - name: driver
+          image: {{.Image}}
+          imagePullPolicy: Never
+          args: [driver]
+          env: [{name: NODE_NAME, valueFrom: {fieldRef: {fieldPath: spec.nodeName}}}]
+          securityContext: {privileged: true}
+          volumeMounts:
+            - {name: socket, mountPath: /csi}
+            - {name: shared, mountPath: /ccm-e2e}
+            - {name: kubelet, mountPath: /var/lib/kubelet, mountPropagation: Bidirectional}
+        - name: registrar
+          image: registry.k8s.io/sig-storage/csi-node-driver-registrar:v2.9.4
+          args: [--csi-address=/csi/csi.sock, --kubelet-registration-path=/var/lib/kubelet/plugins/shared.ccm-e2e/csi.sock]
+          volumeMounts:
+            - {name: socket, mountPath: /csi}
+            - {name: registration, mountPath: /registration}
+        - name: attacher
+          image: registry.k8s.io/sig-storage/csi-attacher:v4.9.0
+          args: [--csi-address=/csi/csi.sock, --leader-election, --v=2]
+          securityContext: {privileged: true}
+          volumeMounts: [{name: socket, mountPath: /csi}]
+      volumes:
+        - {name: socket, hostPath: {path: /var/lib/kubelet/plugins/shared.ccm-e2e, type: DirectoryOrCreate}}
+        - {name: registration, hostPath: {path: /var/lib/kubelet/plugins_registry, type: Directory}}
+        - {name: kubelet, hostPath: {path: /var/lib/kubelet, type: Directory}}
+        - {name: shared, hostPath: {path: /ccm-e2e, type: Directory}}
+{{- range .Volumes}}
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata: {name: {{.Name}}}
+spec:
+  capacity: {storage: 1Gi}
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: {namespace: e2e, name: {{.Claim}}}
+  csi: {driver: shared.ccm-e2e, volumeHandle: {{.Name}}}
+{{- end}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: data-deployment, namespace: e2e}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: ""
+  volumeName: deployment
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: statefulset, namespace: e2e}
+spec:
+  serviceName: statefulset
+  replicas: 1
+  selector: {matchLabels: {app: statefulset}}
+  template:
+    metadata: {labels: {app: statefulset}}
+    spec: {{template "writer" (index .Volumes 0)}}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: ""
+        resources: {requests: {storage: 1Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: deployment, namespace: e2e}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: deployment}}
+  template:
+    metadata: {labels: {app: deployment}}
+    spec: {{template "writer" (index .Volumes 1)}}
+{{- define "writer"}}
+      terminationGracePeriodSeconds: 5
+      tolerations:
+        - {key: node-role.kubernetes.io/control-plane, operator: Exists}
+        - {key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: {{.Seconds}}}
+        - {key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: {{.Seconds}}}
+      containers:
+        - name: writer
+          image: {{.Image}}
+          imagePullPolicy: Never
+          args: [writer]
+          env:
+            - {name: VOLUME, value: {{.Name}}}
+            - {name: NODE_NAME, valueFrom: {fieldRef: {fieldPath: spec.nodeName}}}
+            - {name: POD_UID, valueFrom: {fieldRef: {fieldPath: metadata.uid}}}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: confirmed, mountPath: /confirmed}
+      volumes:
+        - {name: confirmed, hostPath: {path: /ccm-e2e/confirmed, type: Directory}}
+        {{- if eq .Name "deployment"}}
+        - {name: data, persistentVolumeClaim: {claimName: data-deployment}}
+        {{- end}}
+{{- end}}

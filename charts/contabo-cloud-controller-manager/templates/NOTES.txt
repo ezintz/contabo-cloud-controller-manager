@@ -1,0 +1,18 @@
+{{- if .Values.dryRun }}
+DRY RUN: nothing is switched off and no node is changed. What would be done is in
+the logs and in the events of a lost node:
+
+    kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "ccm.name" . }}
+
+Set dryRun to false when that was right.
+{{- else }}
+THIS CONTROLLER CUTS THE POWER of servers whose nodes are lost. Check once more
+that every node has the right server id and address:
+{{ range .Values.nodes }}
+    {{ .name }}: server {{ .instanceId | int64 }}, {{ .address }}
+{{- end }}
+{{- end }}
+{{- if lt (len .Values.nodes) 3 }}
+
+Only {{ len .Values.nodes }} nodes are listed. With fewer than three nothing is ever switched off.
+{{- end }}

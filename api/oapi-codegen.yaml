@@ -1,0 +1,40 @@
+# Settings for oapi-codegen, which writes internal/contabo/api.gen.go from
+# contabo-v1.yaml. Run it with `make generate`; paths are relative to the
+# repository root.
+package: contabo
+output: internal/contabo/api.gen.go
+generate:
+  models: true
+  client: true
+output-options:
+  # Only what looks at a server or switches it. Everything that orders, cancels,
+  # reinstalls, boots a rescue system or resets a password is left out, so that
+  # no mistake in this project can call it.
+  include-operation-ids:
+    - retrieveInstance
+    - retrieveInstancesList
+    - start
+    - restart
+    - stop
+    - shutdown
+  # The generator names the answer of each call "<operation>Response" by
+  # default. Contabo names its own schemas the same way, and a name could be
+  # declared twice.
+  response-type-suffix: Reply
+  # Contabo types some values as a plain "number", which the generator turns
+  # into a 32-bit float by default. Such a float is exact only up to
+  # 16,777,216; an id typed that way would be rounded to a neighbouring one,
+  # and the wrong server switched off. A 64-bit float is exact far beyond any
+  # id.
+  type-mapping:
+    number:
+      default:
+        type: float64
+    # A calendar day becomes the client's own Day type, which also reads a
+    # missing day. Contabo demands a cancel date in answers about servers even
+    # when nobody has cancelled them, and the generator's own date type fails
+    # the whole answer on an empty one.
+    string:
+      formats:
+        date:
+          type: Day

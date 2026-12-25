@@ -1,0 +1,383 @@
+package contabo
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// contaboDouble stands in for both of Contabo's servers: the login server
+// under /token and the API under everything else.
+type contaboDouble struct {
+	*httptest.Server
+	logins    atomic.Int32
+	lifetime  int // seconds a token is valid for
+	loginFail func(w http.ResponseWriter) bool
+
+	mu    sync.Mutex
+	calls []recorded
+	api   http.HandlerFunc
+}
+
+type recorded struct {
+	requestID, traceID, authorization string
+}
+
+func newDouble(t *testing.T, api http.HandlerFunc) *contaboDouble {
+	t.Helper()
+	d := &contaboDouble{lifetime: 300, api: api}
+	d.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/token" {
+			n := d.logins.Add(1)
+			if d.loginFail != nil && d.loginFail(w) {
+				return
+			}
+			_ = r.ParseForm()
+			if r.PostForm.Get("grant_type") != "password" || r.PostForm.Get("password") != "api-password" {
+				w.WriteHeader(http.StatusUnauthorized)
+				fmt.Fprint(w, `{"error":"invalid_grant","error_description":"Invalid user credentials"}`)
+				return
+			}
+			fmt.Fprintf(w, `{"access_token":"token-%d","expires_in":%d}`, n, d.lifetime)
+			return
+		}
+		d.mu.Lock()
+		d.calls = append(d.calls, recorded{r.Header.Get("x-request-id"), r.Header.Get("x-trace-id"), r.Header.Get("Authorization")})
+		d.mu.Unlock()
+		d.api(w, r)
+	}))
+	t.Cleanup(d.Close)
+	return d
+}
+
+func (d *contaboDouble) client(t *testing.T, waits *[]time.Duration) *ClientWithResponses {
+	t.Helper()
+	c, err := New(Options{
+		Credentials: Credentials{ClientID: "id", ClientSecret: "client-secret", Username: "user@example.com", Password: "api-password"},
+		BaseURL:     d.URL,
+		TokenURL:    d.URL + "/token",
+		Wait: func(_ context.Context, pause time.Duration) error {
+			if waits != nil {
+				*waits = append(*waits, pause)
+			}
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+const oneServer = `{"data":[{"instanceId":7,"name":"vmd7","status":"running","cancelDate":null}],"_links":{"self":"/v1/compute/instances/7"}}`
+
+// failThen answers the first `failures` calls with status and the rest with
+// oneServer.
+func failThen(failures int32, status int, header http.Header) http.HandlerFunc {
+	var seen atomic.Int32
+	return func(w http.ResponseWriter, _ *http.Request) {
+		if seen.Add(1) <= failures {
+			for k, v := range header {
+				w.Header()[k] = v
+			}
+			w.WriteHeader(status)
+			fmt.Fprint(w, `{"statusCode":`+fmt.Sprint(status)+`,"message":"not now"}`)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, oneServer)
+	}
+}
+
+func TestLogsInOnceAndSendsWhatContaboDemands(t *testing.T) {
+	d := newDouble(t, failThen(0, 0, nil))
+	c := d.client(t, nil)
+
+	for range 3 {
+		reply, err := c.RetrieveInstanceWithResponse(context.Background(), 7, &RetrieveInstanceParams{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if reply.JSON200 == nil || reply.JSON200.Data[0].Name != "vmd7" {
+			t.Fatalf("server not decoded: %s", reply.Body)
+		}
+	}
+
+	if got := d.logins.Load(); got != 1 {
+		t.Errorf("logged in %d times for three calls, want once", got)
+	}
+	ids := map[string]bool{}
+	for _, call := range d.calls {
+		if call.authorization != "Bearer token-1" {
+			t.Errorf("Authorization = %q", call.authorization)
+		}
+		if len(call.requestID) != 36 {
+			t.Errorf("x-request-id = %q, want a UUID", call.requestID)
+		}
+		ids[call.requestID] = true
+		if len(call.traceID) != 36 || call.traceID != d.calls[0].traceID {
+			t.Errorf("x-trace-id = %q, want the one UUID of this client, %q", call.traceID, d.calls[0].traceID)
+		}
+	}
+	if len(ids) != 3 {
+		t.Errorf("%d distinct request ids for three calls, want one each", len(ids))
+	}
+}
+
+func TestLogsInAgainWhenTheTokenIsAboutToExpire(t *testing.T) {
+	d := newDouble(t, failThen(0, 0, nil))
+	d.lifetime = int(tokenMargin.Seconds()) // already inside the margin when it arrives
+	c := d.client(t, nil)
+
+	for range 2 {
+		if _, err := c.RetrieveInstanceWithResponse(context.Background(), 7, &RetrieveInstanceParams{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := d.logins.Load(); got != 2 {
+		t.Errorf("logged in %d times, want once per call", got)
+	}
+}
+
+func TestLogsInAgainWhenContaboRejectsTheToken(t *testing.T) {
+	d := newDouble(t, failThen(1, http.StatusUnauthorized, nil))
+	var waits []time.Duration
+	c := d.client(t, &waits)
+
+	if _, err := c.RetrieveInstanceWithResponse(context.Background(), 7, &RetrieveInstanceParams{}); err != nil {
+		t.Fatal(err)
+	}
+	if d.logins.Load() != 2 || d.calls[1].authorization != "Bearer token-2" {
+		t.Errorf("second try used %q after %d logins, want a new token", d.calls[1].authorization, d.logins.Load())
+	}
+	if len(waits) != 0 {
+		t.Errorf("waited %v before the second try, want none", waits)
+	}
+}
+
+func TestGivesUpWhenTheNewTokenIsRejectedToo(t *testing.T) {
+	d := newDouble(t, failThen(99, http.StatusUnauthorized, nil))
+	c := d.client(t, nil)
+
+	_, err := c.RetrieveInstanceWithResponse(context.Background(), 7, &RetrieveInstanceParams{})
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("err = %v, want the 401", err)
+	}
+	if len(d.calls) != 2 {
+		t.Errorf("%d tries, want 2", len(d.calls))
+	}
+}
+
+func TestRepeatsAStopOnlyWhenContaboDidNotActOnIt(t *testing.T) {
+	stop := func(c *ClientWithResponses) error {
+		_, err := c.StopWithResponse(context.Background(), 7, &StopParams{})
+		return err
+	}
+
+	t.Run("429 is repeated after the pause Contabo asks for", func(t *testing.T) {
+		d := newDouble(t, failThen(2, http.StatusTooManyRequests, http.Header{"Retry-After": {"3"}}))
+		var waits []time.Duration
+		if err := stop(d.client(t, &waits)); err != nil {
+			t.Fatal(err)
+		}
+		if len(d.calls) != 3 {
+			t.Fatalf("%d tries, want 3", len(d.calls))
+		}
+		if len(waits) != 2 || waits[0] != 3*time.Second {
+			t.Errorf("waits = %v, want two of 3s", waits)
+		}
+		for _, call := range d.calls {
+			if call.requestID != d.calls[0].requestID {
+				t.Error("request id changed between tries of one call")
+			}
+		}
+	})
+
+	t.Run("502 is not, because the server may be off and started again", func(t *testing.T) {
+		d := newDouble(t, failThen(1, http.StatusBadGateway, nil))
+		err := stop(d.client(t, nil))
+		var apiErr *APIError
+		if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusBadGateway {
+			t.Fatalf("err = %v, want the 502", err)
+		}
+		if len(d.calls) != 1 {
+			t.Errorf("%d tries, want 1", len(d.calls))
+		}
+	})
+}
+
+func TestRepeatsAReadOnGatewayErrorsUntilTheLimit(t *testing.T) {
+	d := newDouble(t, failThen(99, http.StatusServiceUnavailable, nil))
+	var waits []time.Duration
+	c := d.client(t, &waits)
+
+	_, err := c.RetrieveInstanceWithResponse(context.Background(), 7, &RetrieveInstanceParams{})
+	if err == nil {
+		t.Fatal("no error after every try failed")
+	}
+	if len(d.calls) != defaultAttempts || len(waits) != defaultAttempts-1 {
+		t.Errorf("%d tries with %d waits, want %d and %d", len(d.calls), len(waits), defaultAttempts, defaultAttempts-1)
+	}
+	for i := 1; i < len(waits); i++ {
+		if waits[i] <= waits[i-1]/2 {
+			t.Errorf("waits = %v, want them to grow", waits)
+		}
+	}
+}
+
+func TestDoesNotRepeatWhatWillNeverSucceed(t *testing.T) {
+	for _, status := range []int{400, 403, 404, 409, 500} {
+		d := newDouble(t, failThen(99, status, nil))
+		_, err := d.client(t, nil).RetrieveInstanceWithResponse(context.Background(), 7, &RetrieveInstanceParams{})
+		if err == nil || len(d.calls) != 1 {
+			t.Errorf("status %d: %d tries, err %v; want one try and an error", status, len(d.calls), err)
+		}
+		if got, want := IsNotFound(err), status == 404; got != want {
+			t.Errorf("status %d: IsNotFound = %v", status, got)
+		}
+	}
+}
+
+func TestErrorSaysWhatContaboSaid(t *testing.T) {
+	for body, want := range map[string]string{
+		`{"statusCode":400,"message":"name must be unique"}`:                       "name must be unique",
+		`{"statusCode":400,"message":["port must be a number","cidr is invalid"]}`: "port must be a number; cidr is invalid",
+		`{"errors":["invalid_order_id"]}`:                                          "invalid_order_id",
+		`{"statusCode":409,"message":"refused","code":"REGISTRY_BUSY"}`:            "refused; code REGISTRY_BUSY",
+		`<html>Bad Gateway</html>`:                                                 "<html>Bad Gateway</html>",
+	} {
+		d := newDouble(t, func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprint(w, body)
+		})
+		_, err := d.client(t, nil).StopWithResponse(context.Background(), 7, &StopParams{})
+		if err == nil {
+			t.Fatalf("%s: no error", body)
+		}
+		text := err.Error()
+		for _, part := range []string{"POST /v1/compute/instances/7/actions/stop", "400 Bad Request", want, "request id " + d.calls[0].requestID} {
+			if !strings.Contains(text, part) {
+				t.Errorf("error %q lacks %q", text, part)
+			}
+		}
+	}
+}
+
+func TestLoginFailureExplainsItselfWithoutTheSecrets(t *testing.T) {
+	d := newDouble(t, failThen(0, 0, nil))
+	c, err := New(Options{
+		Credentials: Credentials{ClientID: "id", ClientSecret: "client-secret", Username: "user@example.com", Password: "panel-password"},
+		BaseURL:     d.URL,
+		TokenURL:    d.URL + "/token",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = c.RetrieveInstanceWithResponse(context.Background(), 7, &RetrieveInstanceParams{})
+	if err == nil {
+		t.Fatal("no error for a wrong password")
+	}
+	text := err.Error()
+	if !strings.Contains(text, "Invalid user credentials") || !strings.Contains(text, "not the panel password") {
+		t.Errorf("error does not explain the cause: %s", text)
+	}
+	for _, secret := range []string{"panel-password", "client-secret"} {
+		if strings.Contains(text, secret) {
+			t.Errorf("error quotes a secret: %s", text)
+		}
+	}
+	if d.logins.Load() != 1 || len(d.calls) != 0 {
+		t.Errorf("%d logins and %d API calls, want one login and no call", d.logins.Load(), len(d.calls))
+	}
+}
+
+func TestLoginIsRepeatedWhileTheLoginServerIsDown(t *testing.T) {
+	d := newDouble(t, failThen(0, 0, nil))
+	var failed atomic.Int32
+	d.loginFail = func(w http.ResponseWriter) bool {
+		if failed.Add(1) > 2 {
+			return false
+		}
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return true
+	}
+	if _, err := d.client(t, nil).RetrieveInstanceWithResponse(context.Background(), 7, &RetrieveInstanceParams{}); err != nil {
+		t.Fatal(err)
+	}
+	if d.logins.Load() != 3 {
+		t.Errorf("%d logins, want 3", d.logins.Load())
+	}
+}
+
+func TestStopsWaitingWhenTheRunIsCancelled(t *testing.T) {
+	d := newDouble(t, failThen(99, http.StatusTooManyRequests, http.Header{"Retry-After": {"30"}}))
+	c, err := New(Options{
+		Credentials: Credentials{ClientID: "id", ClientSecret: "client-secret", Username: "user@example.com", Password: "api-password"},
+		BaseURL:     d.URL,
+		TokenURL:    d.URL + "/token",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+
+	started := time.Now()
+	_, err = c.RetrieveInstanceWithResponse(ctx, 7, &RetrieveInstanceParams{})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("err = %v, want the deadline", err)
+	}
+	if time.Since(started) > 5*time.Second {
+		t.Error("kept waiting for the 30 seconds Contabo asked for after the run was cancelled")
+	}
+}
+
+func TestNewNamesTheMissingCredentials(t *testing.T) {
+	_, err := New(Options{Credentials: Credentials{ClientID: "id", Username: "user@example.com"}})
+	if err == nil || !strings.Contains(err.Error(), "client secret, API password") {
+		t.Errorf("err = %v, want both missing values named", err)
+	}
+}
+
+func TestAllWalksEveryPage(t *testing.T) {
+	var asked []int64
+	got, err := All(func(page, size *int64) ([]int, PaginationMeta, error) {
+		asked = append(asked, *page)
+		if *size != PageSize {
+			t.Errorf("size = %d", *size)
+		}
+		return []int{int(*page) * 10, int(*page)*10 + 1}, PaginationMeta{TotalPages: 3}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(got) != "[10 11 20 21 30 31]" || fmt.Sprint(asked) != "[1 2 3]" {
+		t.Errorf("got %v from pages %v", got, asked)
+	}
+
+	empty, err := All(func(_, _ *int64) ([]int, PaginationMeta, error) {
+		return nil, PaginationMeta{TotalPages: 0}, nil
+	})
+	if err != nil || empty == nil || len(empty) != 0 {
+		t.Errorf("empty list = %v, %v; want an empty, non-nil slice", empty, err)
+	}
+
+	_, err = All(func(page, _ *int64) ([]int, PaginationMeta, error) {
+		if *page == 2 {
+			return nil, PaginationMeta{}, errors.New("boom")
+		}
+		return []int{1}, PaginationMeta{TotalPages: 5}, nil
+	})
+	if err == nil {
+		t.Error("error on the second page was swallowed")
+	}
+}

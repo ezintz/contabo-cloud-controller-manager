@@ -1,0 +1,17 @@
+# Values for lint and for the tests; every optional part is on.
+dryRun: false
+credentialsSecret: contabo-login
+nodes:
+  - {name: a, instanceId: 203456781, address: 192.0.2.1}
+  - {name: b, instanceId: 203456782, address: 192.0.2.2}
+  - {name: c, instanceId: 203456783, address: "2001:db8::3"}
+timing: {delay: 11m}
+contabo: {callTimeout: 14s, checkEvery: 2h}
+nodeSelector: {kubernetes.io/os: linux}
+tolerations: [{key: example.com/extra, operator: Exists}]
+podAnnotations: {example.com/note: "yes"}
+podLabels: {example.com/team: ops}
+extraArgs: [--v=2]
+metrics:
+  serviceMonitor: {enabled: true, labels: {release: prometheus}}
+  prometheusRule: {enabled: true, labels: {release: prometheus}}

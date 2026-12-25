@@ -1,0 +1,11 @@
+apiVersion: v2
+name: contabo-cloud-controller-manager
+description: Switches off the Contabo server of a lost Kubernetes node, so that pods with volumes can move to another node.
+type: application
+# Both are replaced by the version of the tag in a release.
+version: 0.0.0
+appVersion: 0.0.0
+kubeVersion: ">=1.28.0-0" # the out-of-service taint is stable since then
+home: https://github.com/ezintz/contabo-cloud-controller-manager
+sources:
+  - https://github.com/ezintz/contabo-cloud-controller-manager

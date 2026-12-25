@@ -1,0 +1,127 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ccm.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "ccm.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels: {{- include "ccm.selector" . | nindent 6 }}
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      # Without this an update waits forever when no third node is free.
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        {{- include "ccm.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}{{ toYaml . | nindent 8 }}{{- end }}
+      annotations:
+        # The configuration is read at the start only.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}{{ toYaml . | nindent 8 }}{{- end }}
+    spec:
+      serviceAccountName: {{ include "ccm.name" . }}
+      automountServiceAccountToken: true
+      priorityClassName: {{ .Values.priorityClassName }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels: {{- include "ccm.selector" . | nindent 18 }}
+      # The taint node.kubernetes.io/out-of-service is not tolerated on purpose:
+      # Kubernetes may remove the copy on a node that was switched off, and must
+      # not start one there before the node is back.
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+        # A copy on a lost node is replaced after 30 seconds instead of the usual
+        # five minutes.
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        {{- with .Values.tolerations }}{{ toYaml . | nindent 8 }}{{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        # Lets this user read the Secret, whose files belong to root.
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: controller
+          image: {{ if .Values.image.digest }}{{ printf "%s@%s" .Values.image.repository .Values.image.digest }}{{ else }}{{ printf "%s:%s" .Values.image.repository (.Values.image.tag | default .Chart.AppVersion) }}{{ end }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - --cloud-config=/etc/contabo-ccm/config.yaml
+            - --contabo-credentials-dir=/etc/contabo
+            - --leader-elect-resource-namespace={{ .Release.Namespace }}
+            - --leader-elect-resource-name={{ include "ccm.name" . }}
+            - --secure-port=10258
+            - --profiling=false
+            # Health and metrics are open inside the cluster, as they hold no
+            # secret; everything else on the port is refused. This saves the
+            # right to have logins checked by the API server.
+            - --authentication-skip-lookup=true
+            - --authorization-always-allow-paths=/healthz,/metrics
+            {{- with .Values.extraArgs }}{{ toYaml . | nindent 12 }}{{- end }}
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          ports:
+            - name: https
+              containerPort: 10258
+          # A copy that gave up leadership waits up to 90 seconds before it
+          # answers.
+          startupProbe:
+            httpGet: {path: /healthz, port: https, scheme: HTTPS}
+            periodSeconds: 10
+            failureThreshold: 18
+          livenessProbe:
+            httpGet: {path: /healthz, port: https, scheme: HTTPS}
+            periodSeconds: 20
+            timeoutSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: {path: /healthz, port: https, scheme: HTTPS}
+            periodSeconds: 10
+            timeoutSeconds: 10
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/contabo-ccm
+              readOnly: true
+            - name: credentials
+              mountPath: /etc/contabo
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "ccm.name" . }}
+        - name: credentials
+          secret:
+            secretName: {{ required "credentialsSecret is empty: name an existing Secret with the Contabo login" .Values.credentialsSecret }}
+            defaultMode: 0440

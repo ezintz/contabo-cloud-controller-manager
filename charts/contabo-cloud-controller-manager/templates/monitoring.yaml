@@ -1,0 +1,46 @@
+{{- if .Values.metrics.serviceMonitor.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ccm.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "ccm.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  selector: {{- include "ccm.selector" . | nindent 4 }}
+  ports:
+    - name: https
+      port: 10258
+      targetPort: https
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "ccm.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ccm.labels" . | nindent 4 }}
+    {{- with .Values.metrics.serviceMonitor.labels }}{{ toYaml . | nindent 4 }}{{- end }}
+spec:
+  selector:
+    matchLabels: {{- include "ccm.selector" . | nindent 6 }}
+  endpoints:
+    - port: https
+      scheme: https
+      interval: {{ .Values.metrics.serviceMonitor.interval }}
+      # The certificate is made anew at every start and signed by nobody.
+      tlsConfig:
+        insecureSkipVerify: true
+{{- end }}
+{{- if .Values.metrics.prometheusRule.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "ccm.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ccm.labels" . | nindent 4 }}
+    {{- with .Values.metrics.prometheusRule.labels }}{{ toYaml . | nindent 4 }}{{- end }}
+spec: {{- .Files.Get "alerts.yaml" | nindent 2 }}
+{{- end }}

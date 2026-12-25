@@ -1,0 +1,82 @@
+# Example alerts, also usable as a rule file of Prometheus itself.
+groups:
+  - name: contabo-cloud-controller-manager
+    rules:
+      - alert: ContaboFenceOpen
+        expr: max by (node) (contabo_ccm_fence_state{state!="none"}) == 1
+        labels: {severity: warning}
+        annotations:
+          summary: Node {{ $labels.node }} is lost and its server is being or has been switched off
+          description: Its pods move to other nodes. When the server is off for good, a person has to find out why and start it again.
+      - alert: ContaboFenceNeedsAPerson
+        expr: max by (node, reason) (contabo_ccm_alert{reason!~"power-backend|taint-stays"}) == 1
+        labels: {severity: critical}
+        annotations:
+          summary: "The controller for lost nodes does not go on by itself ({{ $labels.reason }}, node {{ $labels.node }})"
+          description: The events of the node say why (kubectl describe node). Until it is solved, pods with volumes may stay stuck.
+      - alert: ContaboCallsFailing
+        expr: max by (node) (contabo_ccm_alert{reason="power-backend"}) == 1
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: Contabo's API fails while node {{ $labels.node }} is lost
+          description: The server cannot be switched off, so its pods stay stuck. Check the login and Contabo's status page, or stop the server in the panel.
+      - alert: ContaboLostNodeCordoned
+        expr: max by (node) (contabo_ccm_not_fenced{reason="cordoned"}) == 1
+        # The metric begins only when the node has been silent for timing.delay (10
+        # minutes unless changed), after which it would be switched off without the
+        # cordon. Planned work can take longer than that, a system upgrade for example,
+        # so a person is called after 20 minutes in all.
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: Node {{ $labels.node }} does not answer and is left alone because it is cordoned
+          description: >-
+            Pods with volumes are stuck on it. The controller takes a cordon for planned work and does not switch the server off.
+            If the work is over or the node really failed, uncordon it (kubectl uncordon {{ $labels.node }}): if it still does not answer,
+            the controller then switches its server off and its pods move. If the work goes on, silence this alert.
+      - alert: ContaboLostNodeNotFenced
+        # The other reasons have alerts of their own: those that are also a reason
+        # of contabo_ccm_alert, and the dry run.
+        expr: max by (node, reason) (contabo_ccm_not_fenced{reason=~"paused|too-few-ready|not-configured|own-node|foreign-taint|other-fence"}) == 1
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: "Node {{ $labels.node }} does not answer and its server is not switched off ({{ $labels.reason }})"
+          description: >-
+            Pods with volumes are stuck on it. paused: remove the annotation contabo-ccm.ezintz.github.io/pause-until if the work is over.
+            too-few-ready: bring other nodes back first. not-configured: the node is missing from the controller's list of nodes.
+            own-node: the leading copy runs on this node and should have handed over; delete its pod.
+            foreign-taint: somebody else has set the taint node.kubernetes.io/out-of-service on a node; remove it once that node is back.
+            other-fence: another node's fence has to end first; start that node's server.
+      - alert: ContaboServerCheckFails
+        expr: max by (node, result) (contabo_ccm_server_check{result!="ok"}) == 1
+        # Contabo not answering for a while is no reason to look; a wrong entry
+        # does not go away by itself.
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "Node {{ $labels.node }} could not be switched off if it were lost now ({{ $labels.result }})"
+          description: >-
+            The controller reads every server once an hour, and the last reading failed. refused: the login or its rights. not-found: the server id.
+            wrong-server: the address. The controller's log has Contabo's answer. A corrected login is seen at the next reading or after a restart.
+      - alert: ContaboNodeStaysOutOfService
+        expr: max by (node) (contabo_ccm_alert{reason="taint-stays"}) == 1
+        labels: {severity: warning}
+        annotations:
+          summary: Node {{ $labels.node }} has been out of service for more than an hour
+          description: The controller never starts a server. Start it in Contabo's panel; the taint goes away by itself once the node is Ready.
+      - alert: ContaboControllerHasNoLeader
+        expr: (sum(contabo_ccm_leading) or vector(0)) < 1
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: No copy of the Contabo cloud controller manager leads
+          description: Lost nodes are not dealt with. A handover takes about a minute; this has lasted for longer.
+      - alert: ContaboControllerDryRun
+        expr: max(contabo_ccm_dry_run) == 1
+        for: 1d
+        labels: {severity: info}
+        annotations:
+          summary: The controller for lost nodes is still in a dry run
+          description: It does not switch off anything until dryRun is false.

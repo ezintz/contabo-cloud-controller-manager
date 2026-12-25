@@ -1,0 +1,33 @@
+{{- if not .Values.nodes }}
+{{- fail "nodes is empty: list every node of the cluster with its Contabo server id and address" }}
+{{- end }}
+{{- if not (kindIs "bool" .Values.dryRun) }}
+{{- fail "dryRun must be true or false, without quotes" }}
+{{- end }}
+{{- /* int64 below would cut 1.5 to 1, the id of another server. */}}
+{{- range .Values.nodes }}
+{{- if ne (float64 .instanceId) (float64 (int64 .instanceId)) }}
+{{- fail (printf "node %s: %v is not a server id" .name .instanceId) }}
+{{- end }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ccm.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "ccm.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    dryRun: {{ .Values.dryRun }}
+    nodes:
+    {{- range .Values.nodes }}
+      - name: {{ required "an entry of nodes has no name" .name | quote }}
+        instanceId: {{ required (printf "node %s has no instanceId" .name) .instanceId | int64 }}
+        address: {{ required (printf "node %s has no address" .name) .address | quote }}
+    {{- end }}
+    {{- with .Values.timing }}
+    timing: {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with .Values.contabo }}
+    contabo: {{- toYaml . | nindent 6 }}
+    {{- end }}

@@ -1,0 +1,69 @@
+# While this is true, the controller reads the servers' status and says what it
+# would do, and has no right to change a node. With false it CUTS THE POWER of
+# lost servers. Read the warnings in the README first.
+dryRun: true
+
+# Every node of the cluster with its Contabo server. A wrong entry switches off
+# the wrong server. With fewer than three nodes nothing is ever switched off.
+nodes: []
+#  - name: node-1            # kubectl get nodes
+#    instanceId: 203456781   # cntb get instances
+#    address: 192.0.2.1      # the public address Contabo shows for this id
+
+# An existing Secret in the release's namespace with the keys client-id,
+# client-secret, api-user and api-password. The chart does not create it, so that
+# the login does not end up in Helm's own records. A change needs no restart.
+credentialsSecret: ""
+
+# Waits and limits; what is left out gets the default from the README.
+timing: {}
+#  delay: 10m              # how long a node must be silent
+#  confirmGap: 15s         # between the two readings of "stopped"
+#  repeatStop: 1m          # until a server that still runs is stopped again
+#  stopAlert: 5m           # until a person is told that it does not stop
+#  returnReady: 2m         # how long a returned node must be Ready
+#  taintAlert: 1h          # until a person is told that the taint still stands
+#  cooldown: 1h            # from the end of one fence to the next
+#  giveUpLeadingAfter: 5   # failed calls in a row until the other copy leads
+
+# Other addresses than these are for tests against a stand-in.
+contabo: {}
+#  apiURL: https://api.contabo.com
+#  loginURL: https://auth.contabo.com/auth/realms/contabo/protocol/openid-connect/token
+#  callTimeout: 15s        # must stay shorter than 20s
+#  checkEvery: 1h          # between two readings that only show whether login, ids and addresses are right
+
+image:
+  repository: ghcr.io/ezintz/contabo-cloud-controller-manager
+  tag: ""      # the chart's appVersion when empty
+  digest: ""   # sha256:...; used instead of the tag when set
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# One acts, the other takes over. They never run on the same node.
+replicas: 2
+
+# A class that exists in every cluster. The controller is needed exactly when
+# nodes are missing and room is short.
+priorityClassName: system-cluster-critical
+
+resources:
+  requests: {cpu: 10m, memory: 64Mi}
+  limits: {memory: 256Mi}
+
+nodeSelector: {}
+# Added to the ones the chart sets (control plane; 30 seconds on a lost node).
+tolerations: []
+podAnnotations: {}
+podLabels: {}
+extraArgs: []
+
+metrics:
+  # Both need the Prometheus operator.
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+    labels: {}
+  prometheusRule:
+    enabled: false
+    labels: {}
