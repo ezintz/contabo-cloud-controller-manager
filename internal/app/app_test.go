@@ -24,6 +24,7 @@ import (
 	"github.com/ezintz/contabo-cloud-controller-manager/internal/contabo"
 	"github.com/ezintz/contabo-cloud-controller-manager/internal/fakeapi"
 	"github.com/ezintz/contabo-cloud-controller-manager/internal/fence"
+	"github.com/ezintz/contabo-cloud-controller-manager/internal/firewall"
 	"github.com/ezintz/contabo-cloud-controller-manager/internal/kubetest"
 	"github.com/ezintz/contabo-cloud-controller-manager/internal/power"
 )
@@ -82,11 +83,17 @@ contabo: {apiURL: %s, loginURL: %s%s, callTimeout: 3s}
 `, firstID, firstID+1, firstID+2, url, url, fakeapi.TokenPath, more)
 }
 
-func login(t *testing.T) string {
+func login(t *testing.T) string { return loginOf(t, fakeapi.APIUser, fakeapi.APIPassword) }
+
+func firewallLogin(t *testing.T) string {
+	return loginOf(t, fakeapi.FirewallUser, fakeapi.FirewallPassword)
+}
+
+func loginOf(t *testing.T, user, password string) string {
 	dir := t.TempDir()
 	for name, value := range map[string]string{
 		power.FileClientID: fakeapi.ClientID, power.FileClientSecret: fakeapi.ClientSecret,
-		power.FileAPIUser: fakeapi.APIUser, power.FileAPIPassword: fakeapi.APIPassword,
+		power.FileAPIUser: user, power.FileAPIPassword: password,
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(value), 0o600); err != nil {
 			t.Fatal(err)
@@ -295,6 +302,132 @@ func TestWrongLoginIsKnownBeforeItMatters(t *testing.T) {
 	}
 	if fake.Calls("stop") != 0 {
 		t.Error("a server was stopped")
+	}
+}
+
+const withFirewall = "firewall: {enabled: true, dryRun: false, clusterName: test, closeDelay: 5s, allow: [{protocol: tcp, ports: 443}]}"
+
+// accepted lists the ports the controller's own firewall opens.
+func accepted(fake *fakeapi.Server) string {
+	for _, f := range fake.Firewalls() {
+		if f.Name != "contabo-ccm-test" {
+			continue
+		}
+		var open []string
+		for _, r := range f.Rules.Inbound {
+			if r.Action == contabo.FirewallRuleResponseActionAccept {
+				open = append(open, r.DestPorts...)
+			}
+		}
+		return fmt.Sprintf("%v on %d servers", open, len(f.Instances))
+	}
+	return ""
+}
+
+func TestPortsAreOpenedForServices(t *testing.T) {
+	cluster := kubetest.New(t, time.Now(), "a", "b", "c")
+	fake, url := standIn(t)
+	theirs := fake.AddFirewall("by-hand", "by hand", []contabo.FirewallRuleRequest{fakeapi.Rule("tcp", []string{"6443"}, "198.51.100.1/32")}, firstID, firstID+1, firstID+2)
+	kubeconfig := withChartRights(t, cluster)
+	p := run(t, kubeconfig, "b", configuration(url, withFirewall), "--contabo-firewall-credentials-dir="+firewallLogin(t))
+	eventually(t, "a leader", p.leads)
+
+	cluster.Service("shop", map[string]string{firewall.Annotation: "true"}, nil, 443, 6443)
+	eventually(t, "443 is open", func() bool { return accepted(fake) == "[443] on 3 servers" })
+	eventually(t, "the metric of the refused port", func() bool {
+		return strings.Contains(p.metrics(), `contabo_ccm_firewall_refused{namespace="default",port="6443",protocol="TCP",reason="not-allowed",service="shop"} 1`)
+	})
+	eventually(t, "the event about the refused port", func() bool {
+		events, err := cluster.CoreV1().Events("default").List(t.Context(), metav1.ListOptions{FieldSelector: "involvedObject.kind=Service,involvedObject.name=shop,reason=FirewallPortRefused"})
+		return err == nil && len(events.Items) > 0
+	})
+	if !strings.Contains(p.metrics(), "\ncontabo_ccm_firewall_config_error 0") {
+		t.Error("the metric reports a mistake in a correct section")
+	}
+	cluster.DeleteService("shop")
+	eventually(t, "443 is closed", func() bool { return accepted(fake) == "[] on 3 servers" })
+
+	for _, f := range fake.Firewalls() {
+		if f.FirewallId == theirs && (len(f.Rules.Inbound) != 2 || len(f.Instances) != 3 || f.Description != "by hand") {
+			t.Errorf("somebody else's firewall was changed: %+v", f)
+		}
+	}
+	texts := p.logs.String() + p.metrics()
+	for _, secret := range []string{fakeapi.ClientSecret, fakeapi.FirewallUser, fakeapi.FirewallPassword, "fake-firewall-token"} {
+		if strings.Contains(texts, secret) {
+			t.Errorf("%q is in logs or metrics", secret)
+		}
+	}
+	if refused := regexp.MustCompile(`.*( is forbidden|Unauthorized).*`).FindString(texts); refused != "" {
+		t.Errorf("the chart's rights do not suffice: %s", refused)
+	}
+}
+
+// Whatever is wrong with the firewall part, a lost node is fenced, the copy stays
+// healthy and goes on leading.
+func TestFenceWhileTheFirewallPartIsBroken(t *testing.T) {
+	for name, test := range map[string]struct {
+		upset func(fake *fakeapi.Server)
+		login func(t *testing.T) string
+		shows string // the problem in the metrics; empty leaves the part off, to compare with
+	}{
+		"off":          {func(*fakeapi.Server) {}, firewallLogin, ""},
+		"login hangs":  {func(f *fakeapi.Server) { f.Break("loginFirewall", fakeapi.Fault{Delay: time.Hour}) }, firewallLogin, "contabo"},
+		"list hangs":   {func(f *fakeapi.Server) { f.Break("retrieveFirewallList", fakeapi.Fault{Delay: time.Hour}) }, firewallLogin, "contabo"},
+		"rate limited": {func(f *fakeapi.Server) { f.Break("retrieveFirewallList", fakeapi.Fault{Status: 429, RetryAfter: "30"}) }, firewallLogin, "contabo"},
+		"no login":     {func(*fakeapi.Server) {}, func(t *testing.T) string { return filepath.Join(t.TempDir(), "missing") }, "login"},
+		"wrong login":  {func(*fakeapi.Server) {}, func(t *testing.T) string { return loginOf(t, "nobody", "nothing") }, "login"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cluster := kubetest.New(t, time.Now(), "a", "b", "c")
+			fake, url := standIn(t)
+			test.upset(fake)
+			kubeconfig := withChartRights(t, cluster)
+			cluster.Service("shop", map[string]string{firewall.Annotation: "true"}, nil, 443)
+			config := configuration(url, short+"\n"+withFirewall)
+			if test.shows == "" {
+				config = configuration(url, short)
+			}
+			p := run(t, kubeconfig, "b", config, "--contabo-firewall-credentials-dir="+test.login(t))
+			eventually(t, "a leader", p.leads)
+			eventually(t, "the problem is reported", func() bool {
+				return test.shows == "" || strings.Contains(p.metrics(), fmt.Sprintf("contabo_ccm_firewall_problem{reason=%q} 1", test.shows))
+			})
+			cluster.Lose("a", time.Now().Add(-11*time.Minute))
+			lost := time.Now()
+			eventually(t, "the taint", func() bool { return tainted(cluster) })
+			t.Logf("tainted %.1f seconds after the loss", time.Since(lost).Seconds())
+			if !p.leads() || fake.Status(firstID) != contabo.InstanceStatusStopped || accepted(fake) != "" {
+				t.Error("it does not lead, the server is not off, or a port was opened")
+			}
+		})
+	}
+}
+
+// A mistake in the firewall section switches off that part alone, although the section
+// says that it is on and no dry run.
+func TestFenceWithABrokenFirewallSection(t *testing.T) {
+	cluster := kubetest.New(t, time.Now(), "a", "b", "c")
+	fake, url := standIn(t)
+	fake.AddFirewall("by-hand", "by hand", nil, firstID, firstID+1, firstID+2)
+	kubeconfig := withChartRights(t, cluster)
+	cluster.Service("shop", map[string]string{firewall.Annotation: "true"}, nil, 443)
+	broken := strings.Replace(withFirewall, "closeDelay: 5s", "closeDelay: 300", 1)
+	p := run(t, kubeconfig, "b", configuration(url, short+"\n"+broken), "--contabo-firewall-credentials-dir="+firewallLogin(t))
+	eventually(t, "a leader", p.leads)
+	if !strings.Contains(p.metrics(), "\ncontabo_ccm_firewall_config_error 1") {
+		t.Error("the metric does not report the mistake")
+	}
+	cluster.Lose("a", time.Now().Add(-11*time.Minute))
+	eventually(t, "the taint", func() bool { return tainted(cluster) })
+	if !p.leads() || fake.Status(firstID) != contabo.InstanceStatusStopped {
+		t.Error("it does not lead, or the server is not off")
+	}
+	if fake.Calls("loginFirewall") != 0 || len(fake.Firewalls()) != 1 {
+		t.Error("the firewall part did something")
+	}
+	if !regexp.MustCompile(`(?m)^E.*Needs attention.*firewall\.closeDelay`).MatchString(p.logs.String()) {
+		t.Error("no error in the log names the entry")
 	}
 }
 

@@ -80,3 +80,73 @@ groups:
         annotations:
           summary: The controller for lost nodes is still in a dry run
           description: It does not switch off anything until dryRun is false.
+      # The rest is about ports in Contabo's firewall. While that part is off, only the
+      # metric behind the first of these alerts exists, and the others stay silent.
+      - alert: ContaboFirewallConfigError
+        expr: max(contabo_ccm_firewall_config_error) == 1
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: The firewall section of the controller's configuration has a mistake, so that part is off
+          description: >-
+            Ports are neither opened nor closed, and those that are open stay open. The other alerts about the firewall are silent meanwhile.
+            The controller names the entry in its log at the start. Lost nodes are dealt with all the same.
+      - alert: ContaboFirewallPortRefused
+        expr: max by (namespace, service, protocol, port, reason) (contabo_ccm_firewall_refused) == 1
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: "Service {{ $labels.namespace }}/{{ $labels.service }} asks for a port that is not opened ({{ $labels.protocol }} {{ $labels.port }}, {{ $labels.reason }})"
+          description: >-
+            not-allowed: the port is not in firewall.allow of the controller's values; add it only if it may be open to the internet.
+            Port 0 stands for the whole Service. Its events say more (kubectl describe service), and removing the annotation
+            contabo-ccm.ezintz.github.io/open-firewall ends the request.
+      - alert: ContaboFirewallNotInEffect
+        # A healthy change is through within seconds.
+        expr: >-
+          (max by (node, state) (contabo_ccm_firewall_server{state=~"pending|failed|wrong-server"}) == 1)
+          or (max(contabo_ccm_firewall_steps_left) > 0 unless max(contabo_ccm_firewall_dry_run) == 1)
+          or (max by (reason) (contabo_ccm_firewall_problem{reason="rules-differ"}) == 1)
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "The rules Services ask for are not in effect at Contabo's firewall ({{ $labels.node }}{{ $labels.reason }})"
+          description: >-
+            Ports can be closed that should be open, or still open. The controller's log and the events of the node say why.
+            wrong-server: the server id in the controller's list of nodes belongs to another address.
+      - alert: ContaboFirewallNeedsAPerson
+        expr: max by (reason) (contabo_ccm_firewall_problem{reason=~"ambiguous|inactive|login|unknown-server"}) == 1
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "The firewall controller does not go on by itself ({{ $labels.reason }})"
+          description: >-
+            Open ports stay open and closed ones closed. ambiguous: a firewall at Contabo has only the name or only the mark of the controller's own,
+            or two have them; the log names them. inactive: somebody switched the controller's firewall off while a server is on no other one.
+            login: it is missing, refused or lacks a right. unknown-server: a server is on the controller's firewall and not in its list of nodes.
+      - alert: ContaboFirewallNoAnswer
+        expr: >-
+          (max by (reason) (contabo_ccm_firewall_problem{reason=~"contabo|services"}) == 1)
+          or (time() - max(contabo_ccm_firewall_last_comparison_timestamp_seconds) > 1800)
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: Contabo's firewall has not been compared with the Services for a long time
+          description: Every rule stays as it is, so new ports are not opened and old ones not closed. Lost nodes are dealt with all the same.
+      - alert: ContaboServerNeedsAnotherFirewall
+        expr: max by (node, state) (contabo_ccm_firewall_server{state=~"no-other-firewall|only-firewall"}) == 1
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: "The server of node {{ $labels.node }} is not on a firewall that somebody else manages ({{ $labels.state }})"
+          description: >-
+            no-other-firewall: it is on no active firewall at all or its rules are not in effect there, so it may be open on every port; the controller
+            leaves it alone. only-firewall: it is on the controller's firewall only, so every port no Service asks for is closed, also those of
+            Kubernetes. Put it on the cluster's own firewall in Contabo's panel.
+      - alert: ContaboFirewallDryRun
+        expr: max(contabo_ccm_firewall_dry_run) == 1
+        for: 1d
+        labels: {severity: info}
+        annotations:
+          summary: The firewall controller is still in a dry run
+          description: It opens no port until firewall.dryRun is false.

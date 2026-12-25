@@ -111,6 +111,9 @@ func TestChartConfigurationIsUsable(t *testing.T) {
 		c.Fence.Timing.Delay != 11*time.Minute || c.Contabo.CallTimeout != 14*time.Second || c.Contabo.CheckEvery != 2*time.Hour {
 		t.Errorf("got %+v", c)
 	}
+	if f := c.Firewall; f == nil || !f.Enforce || f.Cluster != "test" || len(f.Allow) != 2 || f.CloseDelay != 7*time.Minute || f.CompareEvery != 5*time.Minute {
+		t.Errorf("firewall: %+v", f)
+	}
 	c, err = config.Parse([]byte(find[*corev1.ConfigMap](t, renderOnly(t, "--set=credentialsSecret=login",
 		"--set=nodes[0].name=a", "--set=nodes[0].instanceId=203456781", "--set=nodes[0].address=192.0.2.1")).Data["config.yaml"]))
 	if err != nil {
@@ -118,6 +121,9 @@ func TestChartConfigurationIsUsable(t *testing.T) {
 	}
 	if c.Fence.Enforce {
 		t.Error("without a word about it, the chart lets the controller act")
+	}
+	if c.Firewall != nil {
+		t.Error("without a word about it, the chart opens ports")
 	}
 }
 
@@ -149,16 +155,37 @@ func TestChartRights(t *testing.T) {
 cluster: list,watch pods
 cluster: list,watch volumeattachments
 `
+	const ports = `cluster: list,watch services
+cluster: create,patch events
+`
 	const rest = `kube-system: get,update leases contabo-cloud-controller-manager
 kube-system: create leases
 default: create,patch events
 kube-system: create,patch events`
-	if got := list(render(t, "--set=dryRun=true")); !sameLines(got, dry+rest) {
+	const off = "--set=firewall.enabled=false"
+	if got := list(render(t, "--set=dryRun=true", off)); !sameLines(got, dry+rest) {
 		t.Errorf("dry run:\n%s", got)
 	}
-	if got := list(render(t)); !sameLines(got, dry+"cluster: patch nodes a,b,c\n"+rest) {
+	if got := list(render(t, off)); !sameLines(got, dry+"cluster: patch nodes a,b,c\n"+rest) {
 		t.Errorf("acting:\n%s", got)
 	}
+	if got := list(render(t)); !sameLines(got, dry+"cluster: patch nodes a,b,c\n"+ports+rest) {
+		t.Errorf("with the firewall:\n%s", got)
+	}
+}
+
+// Kubernetes does not start a pod whose Secret is missing. For the firewall's login
+// that would leave nobody to watch over lost nodes.
+func TestChartPodStartsWithoutTheFirewallLogin(t *testing.T) {
+	for _, v := range find[*appsv1.Deployment](t, render(t)).Spec.Template.Spec.Volumes {
+		if v.Name == "firewall-credentials" {
+			if v.Secret.SecretName != "contabo-firewall-login" || v.Secret.Optional == nil || !*v.Secret.Optional {
+				t.Errorf("got %+v", v.Secret)
+			}
+			return
+		}
+	}
+	t.Error("the login for the firewall is not mounted")
 }
 
 // The API server itself checks the pod against the level "restricted".

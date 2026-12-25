@@ -35,6 +35,16 @@ rules:
       - {{ .name | quote }}
     {{- end }}
   {{- end }}
+  {{- if .Values.firewall.enabled }}
+  # Which Services ask for ports, in any namespace.
+  - apiGroups: [""]
+    resources: [services]
+    verbs: [list, watch]
+  # Events about a Service are kept in its namespace.
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create, patch]
+  {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

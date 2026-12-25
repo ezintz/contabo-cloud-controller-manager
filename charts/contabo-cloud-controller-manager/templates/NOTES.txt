@@ -16,3 +16,17 @@ that every node has the right server id and address:
 
 Only {{ len .Values.nodes }} nodes are listed. With fewer than three nothing is ever switched off.
 {{- end }}
+{{- if .Values.firewall.enabled }}
+
+{{ if .Values.firewall.dryRun -}}
+FIREWALL, DRY RUN: no port is opened or closed. What would be done is in the logs and
+in the events of the Services that ask.
+{{- else -}}
+FIREWALL: ports are opened to the internet for Services that ask. These may be opened:
+{{ range .Values.firewall.allow }}
+    {{ .protocol }} {{ .ports }}
+{{- else }}
+    none, because firewall.allow is empty
+{{- end }}
+{{- end }}
+{{- end }}

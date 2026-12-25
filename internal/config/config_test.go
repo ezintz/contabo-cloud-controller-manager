@@ -89,6 +89,117 @@ func TestRefusals(t *testing.T) {
 	}
 }
 
+func TestFirewall(t *testing.T) {
+	read := func(text string) config.Config {
+		t.Helper()
+		c, err := config.Parse([]byte(three + text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.FirewallError != nil {
+			t.Fatalf("%s: %v", text, c.FirewallError)
+		}
+		return c
+	}
+	for _, empty := range []string{"firewall:", "firewall: {}", "firewall: {enabled: false}", "firewall: {enabled: ~, dryRun: false}"} {
+		if c := read(empty); c.Firewall != nil {
+			t.Errorf("%q switches it on", empty)
+		}
+	}
+	if c := read("firewall: {enabled: true, clusterName: prod, dryRun: }"); c.Firewall.Enforce {
+		t.Error("an empty dryRun lets it act")
+	}
+	if c := read(""); c.Firewall != nil {
+		t.Error("it is on without a word about it")
+	}
+	if c := read("firewall: {clusterName: prod, dryRun: false, allow: [{protocol: tcp, ports: 443}]}"); c.Firewall != nil {
+		t.Error("it is on without enabled: true")
+	}
+	c := read("dryRun: false\nfirewall: {enabled: true, clusterName: prod}")
+	if f := c.Firewall; f.Enforce || len(f.Allow) != 0 || f.Name != "contabo-ccm-prod" || f.CloseDelay != 5*time.Minute || f.CompareEvery != 5*time.Minute || len(f.Servers) != 3 {
+		t.Errorf("defaults: %+v", f)
+	}
+	if !strings.Contains(strings.Join(c.Warnings, "\n"), "no port is opened") {
+		t.Errorf("warnings: %v", c.Warnings)
+	}
+	c = read(`firewall: {enabled: true, clusterName: prod, name: ingress, dryRun: false, closeDelay: 1m, compareEvery: 2m,
+  allow: [{protocol: TCP, ports: 443}, {protocol: udp, ports: 30000-30100}, {protocol: tcp, ports: 6000-7000}]}`)
+	f := c.Firewall
+	if !f.Enforce || c.Fence.Enforce || f.Name != "ingress" || f.Cluster != "prod" || f.CloseDelay != time.Minute || f.CompareEvery != 2*time.Minute ||
+		len(f.Allow) != 3 || f.Allow[0].String() != "tcp 443" || f.Allow[1].String() != "udp 30000-30100" {
+		t.Errorf("got %+v", f)
+	}
+	if got := strings.Join(c.Warnings, "\n"); !strings.Contains(got, "tcp 6443, the port of the Kubernetes API") || strings.Contains(got, "50000") {
+		t.Errorf("warnings: %s", got)
+	}
+}
+
+// Whatever is wrong in the firewall section, lost nodes are dealt with as the rest of
+// the file says, and no port is touched.
+func TestMistakesInTheFirewallSection(t *testing.T) {
+	const good = "enabled: true, dryRun: false, clusterName: prod, "
+	for name, test := range map[string]struct{ section, want string }{
+		"unknown key":           {"{" + good + "allowed: []}", "firewall.allowed (line 8) is unknown"},
+		"misspelt dry run":      {"{enabled: true, clusterName: prod, dryrun: true}", "firewall.dryrun"},
+		"key twice":             {"{" + good + "dryRun: true}", "firewall.dryRun (line 8) is there twice"},
+		"no section":            {"true", "firewall (line 8)"},
+		"a list":                {"[" + "enabled]", "firewall (line 8)"},
+		"dry run as a text":     {`{enabled: true, clusterName: prod, dryRun: "false"}`, "firewall.dryRun: line 8"},
+		"dry run no":            {"{enabled: true, clusterName: prod, dryRun: no}", "firewall.dryRun"},
+		"dry run off":           {"{enabled: true, clusterName: prod, dryRun: off}", "firewall.dryRun"},
+		"dry run 0":             {"{enabled: true, clusterName: prod, dryRun: 0}", "firewall.dryRun"},
+		"dry run a list":        {"{enabled: true, clusterName: prod, dryRun: [false]}", "firewall.dryRun"},
+		"enabled yes":           {"{enabled: yes, clusterName: prod, dryRun: false}", "firewall.enabled"},
+		"enabled as a text":     {`{enabled: "true", clusterName: prod, dryRun: false}`, "firewall.enabled"},
+		"cluster unnamed":       {"{enabled: true, dryRun: false}", "firewall.clusterName is empty"},
+		"cluster and mark":      {"{clusterName: 'a]'}", "small letters"},
+		"cluster as a map":      {"{enabled: true, dryRun: false, clusterName: {a: b}}", "firewall.clusterName"},
+		"long name":             {"{" + good + "name: " + strings.Repeat("x", 256) + "}", "firewall.name"},
+		"allow is a port":       {"{" + good + "allow: 443}", "firewall.allow"},
+		"allow has a port":      {"{" + good + "allow: [443]}", "firewall.allow[0] (line 8)"},
+		"allow has a wrong key": {"{" + good + "allow: [{protocol: tcp, ports: 443}, {protocol: tcp, port: 80}]}", "firewall.allow[1].port (line 8) is unknown"},
+		"allow has nothing":     {"{" + good + "allow: [~]}", "firewall.allow[0]"},
+		"ports as a list":       {"{" + good + "allow: [{protocol: tcp, ports: [80, 443]}]}", "firewall.allow[0].ports"},
+		"port as a word":        {"{" + good + "allow: [{protocol: tcp, ports: https}]}", "firewall.allow[0]"},
+		"port too high":         {"{" + good + "allow: [{protocol: tcp, ports: 65536}]}", "firewall.allow[0]"},
+		"ports backwards":       {"{" + good + "allow: [{protocol: tcp, ports: 90-80}]}", "neither a port nor a range"},
+		"no protocol":           {"{" + good + "allow: [{ports: 80}]}", "neither tcp nor udp"},
+		"closes in 300":         {"{" + good + "closeDelay: 300}", "firewall.closeDelay: line 8: \"300\" has no unit"},
+		"closes soon":           {"{" + good + "closeDelay: soon}", "firewall.closeDelay"},
+		"closes before":         {"{" + good + "closeDelay: -5m}", "firewall.closeDelay"},
+		"compares too much":     {"{" + good + "compareEvery: 5s}", "at least 1m"},
+		"wrong while it is off": {"{enabled: false, closeDelay: 300}", "firewall.closeDelay"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, err := config.Parse([]byte(three + "dryRun: false\ntiming: {delay: 11m}\nfirewall: " + test.section))
+			if err != nil {
+				t.Fatalf("it refuses to start: %v", err)
+			}
+			if !c.Fence.Enforce || c.Fence.Timing.Delay != 11*time.Minute || len(c.Fence.Servers) != 3 {
+				t.Errorf("lost nodes: %+v", c.Fence)
+			}
+			if c.Firewall != nil {
+				t.Errorf("the firewall part is on: %+v", c.Firewall)
+			}
+			if c.FirewallError == nil || !strings.Contains(c.FirewallError.Error(), test.want) {
+				t.Errorf("got %v, want %q", c.FirewallError, test.want)
+			}
+		})
+	}
+	c, err := config.Parse([]byte(three + "firewall: {enabled: 1, closeDelay: 300, alow: []}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range []string{"firewall.enabled", "firewall.closeDelay", "firewall.alow"} {
+		if !strings.Contains(c.FirewallError.Error(), entry) {
+			t.Errorf("%s is not named: %v", entry, c.FirewallError)
+		}
+	}
+	if _, err := config.Parse([]byte(three + "dryrun: false\nfirewall: {enabled: 1}")); err == nil {
+		t.Error("a mistake elsewhere is let through beside one in the firewall section")
+	}
+}
+
 func TestWarnings(t *testing.T) {
 	c, err := config.Parse([]byte(`
 nodes: [{name: a, instanceId: 101, address: 192.0.2.1}, {name: b, instanceId: 102, address: 192.0.2.2}]

@@ -43,6 +43,7 @@ type contaboHost struct {
 	fake    *fakeapi.Server
 	servers map[int64]*server
 	address string // where it listens
+	theirs  string // the id of the firewall that somebody else manages, with all servers on it
 
 	mu    sync.Mutex
 	web   *http.Server
@@ -58,11 +59,14 @@ func newContabo(ctx context.Context, listen string, servers []*server) (*contabo
 		return nil, err
 	}
 	c := &contaboHost{fake: fake, servers: map[int64]*server{}, address: listen, mood: normal, off: map[string]time.Time{}}
+	var ids []int64
 	for _, s := range servers {
 		c.servers[s.id] = s
 		fake.AddInstance(s.id, s.address)
 		fake.OnStop(s.id)
+		ids = append(ids, s.id)
 	}
+	c.theirs = fake.AddFirewall("cluster", "made by hand", []contabo.FirewallRuleRequest{fakeapi.Rule("tcp", []string{"6443"}, "198.51.100.1/32")}, ids...)
 	return c, c.open(ctx)
 }
 

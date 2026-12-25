@@ -7,6 +7,13 @@ nodes:
   - {name: c, instanceId: 203456783, address: "2001:db8::3"}
 timing: {delay: 11m}
 contabo: {callTimeout: 14s, checkEvery: 2h}
+firewall:
+  enabled: true
+  dryRun: false
+  credentialsSecret: contabo-firewall-login
+  clusterName: test
+  allow: [{protocol: tcp, ports: 443}, {protocol: udp, ports: 30000-30100}]
+  closeDelay: 7m
 nodeSelector: {kubernetes.io/os: linux}
 tolerations: [{key: example.com/extra, operator: Exists}]
 podAnnotations: {example.com/note: "yes"}

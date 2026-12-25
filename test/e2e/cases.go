@@ -46,6 +46,7 @@ var allCases = []oneCase{
 	{"two-down", "two of three nodes lose power", false, soon, (*test).twoDown},
 	{"two-silent", "two of three kubelets stop while the API server goes on", false, soon, (*test).twoSilent},
 	{"without-fence", "cross-check: the taint is set by hand on a node that still runs", true, soon, (*test).withoutFence},
+	{"firewall", "a Service asks for ports in Contabo's firewall and goes again", true, soon, (*test).firewall},
 }
 
 func (e *test) play(ctx context.Context, c oneCase) error {

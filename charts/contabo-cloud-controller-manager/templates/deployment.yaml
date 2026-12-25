@@ -71,6 +71,9 @@ spec:
           args:
             - --cloud-config=/etc/contabo-ccm/config.yaml
             - --contabo-credentials-dir=/etc/contabo
+            {{- if .Values.firewall.enabled }}
+            - --contabo-firewall-credentials-dir=/etc/contabo-firewall
+            {{- end }}
             - --leader-elect-resource-namespace={{ .Release.Namespace }}
             - --leader-elect-resource-name={{ include "ccm.name" . }}
             - --secure-port=10258
@@ -117,6 +120,11 @@ spec:
             - name: credentials
               mountPath: /etc/contabo
               readOnly: true
+            {{- if .Values.firewall.enabled }}
+            - name: firewall-credentials
+              mountPath: /etc/contabo-firewall
+              readOnly: true
+            {{- end }}
       volumes:
         - name: config
           configMap:
@@ -125,3 +133,12 @@ spec:
           secret:
             secretName: {{ required "credentialsSecret is empty: name an existing Secret with the Contabo login" .Values.credentialsSecret }}
             defaultMode: 0440
+        {{- if .Values.firewall.enabled }}
+        - name: firewall-credentials
+          secret:
+            secretName: {{ required "firewall.credentialsSecret is empty: name an existing Secret with a Contabo login that may change firewalls" .Values.firewall.credentialsSecret }}
+            defaultMode: 0440
+            # Without it the pod would not start, and nobody would watch over lost
+            # nodes. The program says that it is missing.
+            optional: true
+        {{- end }}

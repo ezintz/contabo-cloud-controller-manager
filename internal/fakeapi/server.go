@@ -16,7 +16,9 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -65,6 +67,10 @@ type Server struct {
 	calls     map[string]int
 	faults    map[string]*Fault
 	instances map[int64]*instance
+
+	firewalls    []*firewallEntry
+	lastFirewall int
+	answers      int // about firewalls, to change their order
 }
 
 var loadDescription = sync.OnceValues(func() (*openapi3.T, error) {
@@ -107,6 +113,7 @@ func New(o Options) (*Server, error) {
 		s.report = func(string) {}
 	}
 	s.instanceRoutes()
+	s.firewallRoutes()
 	return s, nil
 }
 
@@ -125,8 +132,8 @@ type Fault struct {
 	Times int
 }
 
-// Break makes an operation, by its operationId in the description or "login",
-// go wrong from now on. The zero Fault repairs it.
+// Break makes an operation, by its operationId in the description, "login" or, for
+// the login of FirewallUser, "loginFirewall", go wrong from now on. The zero Fault repairs it.
 func (s *Server) Break(operation string, f Fault) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -186,7 +193,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.login(w, r)
 		return
 	}
-	if r.Header.Get("Authorization") != "Bearer "+token {
+	bearer, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if bearer != token && bearer != firewallToken {
 		writeError(w, http.StatusUnauthorized, "Unauthorized")
 		return
 	}
@@ -215,6 +223,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r.Body = io.NopCloser(bytes.NewReader(body))
 
 	fault := s.begin(route.Operation.OperationID)
+	if (bearer == firewallToken) != slices.Contains(firewallOperations, route.Operation.OperationID) {
+		writeError(w, http.StatusForbidden, "Forbidden resource")
+		return
+	}
 	if !slow(r, fault.Delay) {
 		return
 	}
@@ -266,7 +278,12 @@ func (r *recorder) Write(b []byte) (int, error) { return r.body.Write(b) }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
-	fault := s.begin("login")
+	form := r.PostForm
+	user, password, granted, operation := APIUser, APIPassword, token, "login"
+	if form.Get("username") == FirewallUser {
+		user, password, granted, operation = FirewallUser, FirewallPassword, firewallToken, "loginFirewall"
+	}
+	fault := s.begin(operation)
 	if !slow(r, fault.Delay) {
 		return
 	}
@@ -274,16 +291,15 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		fault.answer(w)
 		return
 	}
-	form := r.PostForm
 	if form.Get("grant_type") != "password" || form.Get("client_id") != ClientID || form.Get("client_secret") != ClientSecret {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized_client", "error_description": "Invalid client or Invalid client credentials"})
 		return
 	}
-	if form.Get("username") != APIUser || form.Get("password") != APIPassword {
+	if form.Get("username") != user || form.Get("password") != password {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_grant", "error_description": "Invalid user credentials"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"access_token": token, "expires_in": 300, "token_type": "Bearer"})
+	writeJSON(w, http.StatusOK, map[string]any{"access_token": granted, "expires_in": 300, "token_type": "Bearer"})
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

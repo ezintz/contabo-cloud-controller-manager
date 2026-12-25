@@ -98,6 +98,14 @@ func New(t testing.TB, now time.Time, names ...string) *Cluster {
 	c.must(client.StorageV1().VolumeAttachments().DeleteCollection(ctx, atOnce, metav1.ListOptions{}))
 	c.must(client.CoreV1().Events("default").DeleteCollection(ctx, atOnce, metav1.ListOptions{}))
 	c.must(client.CoordinationV1().Leases("kube-system").DeleteCollection(ctx, atOnce, metav1.ListOptions{}))
+	services, err := client.CoreV1().Services("default").List(ctx, metav1.ListOptions{})
+	c.must(err)
+	for _, s := range services.Items {
+		// This one is the API server's own.
+		if s.Name != "kubernetes" {
+			c.must(client.CoreV1().Services("default").Delete(ctx, s.Name, atOnce))
+		}
+	}
 	for _, name := range names {
 		_, err := client.CoreV1().Nodes().Create(ctx, &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: name}}, metav1.CreateOptions{})
 		c.must(err)
@@ -236,4 +244,33 @@ func (c *Cluster) Return(name string, since time.Time, fresh bool) {
 		bootID = c.Node(name).Status.NodeInfo.BootID + "+"
 	}
 	c.status(name, corev1.ConditionTrue, since, bootID)
+}
+
+// Service makes one of the type LoadBalancer for TCP ports, or changes the one of that
+// name; change may alter it first.
+func (c *Cluster) Service(name string, annotations map[string]string, change func(*corev1.Service), ports ...int32) {
+	c.t.Helper()
+	ctx := context.Background()
+	s := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: name, Annotations: annotations}, Spec: corev1.ServiceSpec{
+		Type: corev1.ServiceTypeLoadBalancer, Selector: map[string]string{"app": name}}}
+	for _, port := range ports {
+		s.Spec.Ports = append(s.Spec.Ports, corev1.ServicePort{Name: fmt.Sprintf("p%d", port), Port: port, Protocol: corev1.ProtocolTCP})
+	}
+	if change != nil {
+		change(s)
+	}
+	_, err := c.CoreV1().Services("default").Create(ctx, s, metav1.CreateOptions{})
+	if apierrors.IsAlreadyExists(err) {
+		var there *corev1.Service
+		there, err = c.CoreV1().Services("default").Get(ctx, name, metav1.GetOptions{})
+		c.must(err)
+		s.ResourceVersion = there.ResourceVersion
+		_, err = c.CoreV1().Services("default").Update(ctx, s, metav1.UpdateOptions{})
+	}
+	c.must(err)
+}
+
+func (c *Cluster) DeleteService(name string) {
+	c.t.Helper()
+	c.must(c.CoreV1().Services("default").Delete(context.Background(), name, metav1.DeleteOptions{}))
 }

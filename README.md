@@ -5,11 +5,15 @@ A Kubernetes controller for clusters whose nodes are servers at
 the power of its server through Contabo's API and then tell Kubernetes that the
 node is out of service, so that pods with volumes start on another node.
 
+It can also [open ports in Contabo's firewall](#opening-ports-for-services) for Services that
+ask for it. That part is separate, off by default, and has a login of its own.
+
 > **Not tried on a real server yet.** The program, its image and its chart exist
 > and pass their tests. In a local Kubernetes whose three nodes are containers, lost
 > nodes were switched off and their pods with volumes moved
 > ([what was tried](#what-was-tried-in-a-real-kubernetes)). **Contabo was a stand-in in
-> every test: nothing has been tried against its real API or with a real server.**
+> every test. Against its real API only reading the firewalls was tried
+> ([how](#what-is-known-about-contabos-firewall)); no real server was stopped, and nothing was changed there.**
 > Nothing is released either: there is no image or chart to download.
 
 ## Why a lost node needs this
@@ -64,9 +68,10 @@ after Contabo has reported it as stopped, twice.
 | Watching nodes, writing annotations and taints, events, metrics | written, tested in a local Kubernetes that then moved the pods |
 | Program with two copies, of which one leads | written, tested by killing the leader in the middle of a fence |
 | Image for amd64 and arm64 | builds; the arm64 one has fenced nodes in a local cluster, the amd64 one was only built |
-| Helm chart | written, installed and changed in a local cluster; its ServiceMonitor and alerts were only checked against the schemas, the two alerts for a node that is not fenced also with `promtool` |
+| Helm chart | written, installed and changed in a local cluster; its ServiceMonitor and alerts were only checked against the schemas, the two alerts for a node that is not fenced and those for the firewall also with `promtool` |
+| Opening ports in Contabo's firewall for Services | written, tested in a local Kubernetes against the stand-in. Reading the firewalls was also tried on a real account |
 | Release workflow | written, never run |
-| Load balancers, firewall, node addresses, as other cloud controller managers have | missing |
+| Load balancers and node addresses, as other cloud controller managers have | missing |
 
 Not known, because it needs the real API: how long after a stop Contabo reports a
 server as `stopped`, whether its virtual machine has really ended by then, and
@@ -122,13 +127,148 @@ After five failed calls to Contabo in a row, the leading copy gives up: it ends,
 Kubernetes restarts it, and it lets the other copy go first. While Contabo is down,
 both therefore restart every few minutes.
 
+## Opening ports for Services
+
+A Service of the type LoadBalancer gets its ports opened in Contabo's firewall when it has this
+annotation, and closed again when it is deleted or loses it:
+
+    metadata:
+      annotations:
+        contabo-ccm.ezintz.github.io/open-firewall: "true"
+
+Without the annotation nothing is opened, because clusters also have such Services for a
+VPN only. What makes the Service answer on the nodes' public addresses is not part of this:
+that is up to MetalLB, or whatever the cluster has.
+
+**What is opened.** The ports in `spec.ports` with their protocol, TCP or UDP, on the servers of
+all configured nodes. It is the Service's port, not its node port. Allowed senders are those
+in `spec.loadBalancerSourceRanges`, or in Kubernetes' older annotation
+`service.beta.kubernetes.io/load-balancer-source-ranges` when that field is empty. Without either,
+everybody may send. The Service's `ipFamilies` decide about IPv4 and IPv6: each family it has
+is opened to every address of that family, or to the listed ranges of that family. So a Service
+with both families that lists only IPv4 ranges is not reachable over IPv6. A range that
+cannot be read opens nothing.
+
+**What may be opened** is only what `firewall.allow` in the configuration lists, which is empty by default.
+Otherwise whoever may write a Service in any namespace could open the Kubernetes API
+(6443) or that of Talos (50000) to the internet. A refused port gets an event on the Service
+and a metric.
+
+**The controller has a firewall of its own** at Contabo, which it creates when the first Service
+asks. It knows it by its name together with a mark in its description that holds the cluster's
+name. When only one of the two fits, or two firewalls fit, it changes nothing and reports
+that. It changes no other firewall. Of those it only reads which servers are on them. Several firewalls on
+one server add up, so your own firewall goes on as before.
+
+**Your servers have to be on another firewall already.** A server on no firewall is open on
+every port, and one that is put on its first firewall loses every port no rule accepts, the
+Kubernetes API included. So the controller puts a server on its firewall only while Contabo shows it on another
+active one with the rules in effect, which it reads right before. Otherwise it reports the server and leaves it alone.
+It cannot take a server off a firewall or delete one: its client does not have these calls.
+
+**Closing waits** for five minutes (`firewall.closeDelay`), so that a Service that is created again
+is not interrupted. Opening does not wait. The wait is only remembered by the copy that leads. When
+another one takes over it begins anew, so a port can stay open longer and never closes sooner.
+Fewer allowed senders on the same Service wait in the same way. A port that is no longer in
+`firewall.allow` closes at once when the new configuration is loaded.
+**Emptying that list closes all these ports as soon as the program runs with it.**
+
+**In doubt nothing changes.** If Kubernetes does not list the Services, or Contabo's answer is an error or
+incomplete, all rules stay.
+
+**Changes by others are undone** in the controller's own firewall: every five minutes
+(`firewall.compareEvery`) and after every change of a Service it compares. A rule somebody adds there is
+removed, at once if the port is not allowed and after the delay otherwise. If somebody switches the firewall off, it is
+switched on again, but only while all its servers are on another one.
+
+**It never holds up a fence.** It runs beside the part for lost nodes, with its own login, connections
+and time limits, and does not end the process or give up leadership when it fails.
+
+### Switching it on
+
+1. Create a second API user at Contabo with a role for the firewalls: `READ` and `CREATE` on `/v1/firewalls`,
+   `UPDATE` on `/v1/firewalls/:firewallId`, and `CREATE` on `/v1/firewalls/:firewallId/instances/:instanceId`.
+   It needs no right on servers, and the login that stops servers needs none of these. This list was made from
+   Contabo's description and not tried. Whoever steals this login may be able to change every firewall
+   of the account.
+2. Put its login into a Secret of its own, with the same four keys as the first one:
+
+       kubectl -n kube-system create secret generic contabo-firewall-login \
+         --from-file=client-id --from-file=client-secret \
+         --from-file=api-user --from-file=api-password
+
+3. Add to the values, and leave its dry run on:
+
+       firewall:
+         enabled: true
+         credentialsSecret: contabo-firewall-login
+         clusterName: production
+         allow:
+           - {protocol: tcp, ports: 443}
+
+4. Annotate a Service and read its events (`kubectl describe service`). They say what would be opened. The log also
+   names the servers that would be put on the firewall.
+5. Set `firewall.dryRun: false`.
+
+If the login is missing or refused, this part says so (event, log and metric) and does nothing, while lost nodes are dealt with
+as before.
+
+**A mistake in the `firewall` section** of the program's configuration, such as an unknown key or a time without a unit,
+switches only this part off. Lost nodes are dealt with as configured, no port is opened or closed, and what is open
+stays open. The log has an error that names the entry, the metric `contabo_ccm_firewall_config_error` is 1, and there is an example
+alert for it. The chart refuses some of these mistakes already when it is installed.
+
+### Removing it
+
+Uninstalling the chart or setting `firewall.enabled: false` leaves the firewall, its rules and its servers as they
+are, so **open ports stay open**. To remove everything:
+
+1. Take the annotation off all Services and wait until the metric `contabo_ccm_firewall_openings{state="open"}` is 0.
+2. Set `firewall.enabled: false`, or the controller would undo the next steps.
+3. In Contabo's panel, check that every server is on another active firewall. **A server that is
+   taken off its last one is open on every port.**
+4. Take the servers off the controller's firewall, then delete it. Contabo refuses to delete one that still has
+   servers.
+
+### What is known about Contabo's firewall
+
+Tried on a real account, by hand and not with this controller:
+
+- A server can be on several firewalls, and their accept rules add up. On no firewall it is open on every port.
+  On one, everything no rule accepts is dropped.
+- Rules are for inbound traffic and accept only. Writing them replaces all rules of the firewall. Contabo's answer has one more at the end,
+  which drops the rest and which nobody sent.
+- After an assignment a server is `processing` and about 3 seconds later `ok`. A rule may take a few seconds more.
+- Answers may list the same things in another order.
+- A firewall can be deleted only when no server is on it.
+
+This program's own code for listing the firewalls was tried on a real account as well, with every call that changes
+something blocked. It read the existing firewall and the servers with their addresses and status correctly.
+From that, its decision in a dry run was to create its own firewall and add the servers, and it refused port 6443.
+
+**Not tried on the real API**: creating the firewall, writing rules, switching it on and assigning servers by this program; the role above; rules for IPv6 only; what Contabo does with
+the rules of a firewall that is switched off and on; how many rules and senders it takes, apart from 15 entries of
+ports per rule, which is from its description; how many calls it allows, and whether it counts them per API user
+or for the whole account. This controller makes at most one call every
+two seconds after a burst of 20, not counting logins and one repetition of a failed call.
+
+### Limits
+
+- All rules are written together. If Contabo refuses one of them, no new port opens for any Service until
+  that Service is changed. The events of all asking Services then have Contabo's reason.
+- The ports open on all configured servers, also on those where the Service has no pod.
+- A new node needs an entry in `nodes`, and its server has to be on your own firewall first. A server that is taken out of
+  `nodes` stays on the controller's firewall and is reported until a person takes it off.
+- If somebody takes a server off your own firewall between the controller's reading and its assignment, a moment later, the server
+  ends up on the controller's firewall alone. That is reported and not repaired.
+
 ## What was tried in a real Kubernetes
 
 `make e2e` starts Kubernetes 1.37 with three control plane nodes in local containers,
 installs the image and the chart as they are, and loses nodes. A stand-in answers for
 Contabo: a stop kills the node's container, and it says "stopped" only once the container is
 gone. A StatefulSet and a Deployment write a numbered line to a volume every second.
-It ran twice from beginning to end, 1 hour 40 minutes each. In the table are the seconds
+It ran twice from beginning to end, 1 hour 40 minutes each, before the part for the firewall was written. In the table are the seconds
 from the fault to the taint and to the first write of the StatefulSet's new pod, in the first and
 the second run. In every fence no confirmed write was lost, and none was there twice.
 
@@ -154,6 +294,13 @@ All but the first use pods that leave after 30 seconds. Also tried:
   Contabo said "stopped", and went away 15 seconds after both had changed.
 - **A cross-check without the controller**: with the taint set by hand on a node that is cut off, the
   old pod wrote on for 15 to 20 seconds beside the new one. The test noticed that.
+
+With the part for the firewall in the program, two cases ran once. The power loss went
+as before (taint after 392 seconds, first new write after 403, none lost or there twice). In the case for the
+firewall a Service got tcp 443 opened on all servers and tcp 6443, which was not allowed, refused; made again
+within the delay it kept its port without a write to Contabo; deleted for good, its port closed after the 40
+seconds set for the test. The firewall somebody else manages stayed as it was. The other nine cases did not
+run again with this part.
 
 In the second run one check failed: with two nodes lost, the test looked for the reason
 in the events of the wrong one. The check was corrected. The program had done the right thing.
@@ -225,7 +372,8 @@ The other values are explained in the chart's
 
 The chart writes this file from its values; the program reads it at the start
 (`--cloud-config`). A misspelt key, a time without a unit, and a node, id or address
-that is listed twice are refused.
+that is listed twice are refused, and the program does not start. A mistake in the `firewall` section only switches that part off,
+unless the file is no longer valid YAML.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -241,11 +389,19 @@ that is listed twice are refused.
 | `timing.giveUpLeadingAfter` | `5` | failed calls in a row until another copy is to lead |
 | `contabo.apiURL`, `contabo.loginURL` | Contabo's | other addresses are for a stand-in |
 | `contabo.checkEvery` | `1h` | between two readings of all servers that only show whether login, ids and addresses are right; at least `1m`. After no answer it is five minutes at most |
-| `contabo.callTimeout` | `15s` | for one reading or stop, with login and repeated tries. Must be shorter than what the lease leaves (20 seconds), or two copies could act at once; the program checks this |
+| `contabo.callTimeout` | `15s` | for one reading, stop or change of a firewall, with login and repeated tries. Must be shorter than what the lease leaves (20 seconds), or two copies could act at once; the program checks this |
+| `firewall.enabled` | `false` | whether ports are opened for Services |
+| `firewall.dryRun` | `true` | only `false`, not `no` or `off`, lets this part act; the `dryRun` above is for lost nodes only |
+| `firewall.clusterName` | | tells the cluster's firewall apart from others in the account; needed when enabled. After a change the controller no longer knows its firewall |
+| `firewall.name` | `contabo-ccm-<clusterName>` | the name of the controller's own firewall, which must not exist yet |
+| `firewall.allow[].protocol`, `.ports` | none | what may be opened at all: `tcp` or `udp`, and a port or a range such as `30000-30100`. Emptying the list closes the open ports as soon as the program runs with it |
+| `firewall.closeDelay` | `5m` | from the last Service that asked until a port closes |
+| `firewall.compareEvery` | `5m` | how often the firewall is compared when no Service changes; at least `1m` |
 
 The login is read from the files `client-id`, `client-secret`, `api-user` and
 `api-password` in `--contabo-credentials-dir` before every call, so a changed Secret
-needs no restart. `--node-name`, or the variable `NODE_NAME`, says which node a copy
+needs no restart. The one for the firewall is read in the same way from
+`--contabo-firewall-credentials-dir`. `--node-name`, or the variable `NODE_NAME`, says which node a copy
 runs on. The remaining flags are those of every cloud controller manager. Its usual
 controllers (`cloud-node-controller`, `cloud-node-lifecycle-controller`,
 `service-lb-controller`, `node-route-controller`) are off, and refuse to work when
@@ -261,6 +417,8 @@ switched on, because nothing is behind them yet.
 | list, watch `volumeattachments` | whether a volume is still attached there |
 | get, update one `lease`, create `leases`, in its own namespace | which copy leads |
 | create, patch `events` in `default` and its own namespace | telling what happens; events about nodes are kept in `default` |
+| list, watch `services` in all namespaces, only with `firewall.enabled` | which Services ask for ports |
+| create, patch `events` in all namespaces, only with `firewall.enabled` | events about a Service are kept in its namespace |
 
 It has no right to read Secrets: the kubelet mounts the login into the pod. Reading
 pods does show their environment, though not the Secrets behind it.
@@ -302,6 +460,20 @@ ServiceMonitor and [example alerts](charts/contabo-cloud-controller-manager/aler
 | `contabo_ccm_contabo_call_duration_seconds{call}` | how long these took |
 | `contabo_ccm_last_step_timestamp_seconds` | when the leader last looked at the cluster |
 
+The part for the firewall has its own. All but the first exist only while it is on:
+
+| Metric | Meaning |
+| --- | --- |
+| `contabo_ccm_firewall_config_error` | 1 while the `firewall` section has a mistake, which switches this part off. From both copies |
+| `contabo_ccm_firewall_dry_run` | 1 in its dry run. From both copies |
+| `contabo_ccm_firewall_refused{namespace,service,protocol,port,reason}` | 1 for a port that is asked for and not opened: `not-allowed`, `protocol`, or, with port 0 for the whole Service, `annotation`, `no-load-balancer`, `sender` or `no-address-family` |
+| `contabo_ccm_firewall_problem{reason}` | 1 while something is in the way: `login`, `contabo` (no usable answer), `services` (Kubernetes does not list them), `ambiguous` (not certain which firewall is its own), `inactive` (switched off, and unsafe to switch on), `rules-differ` (Contabo took the rules and shows others) or `unknown-server` (on the firewall and not in `nodes`) |
+| `contabo_ccm_firewall_server{node,state}` | 1 for how the node's server stands to the controller's firewall: `in-effect`, `pending`, `failed`, `not-on-it`, `no-other-firewall` (left alone), `only-firewall` (your own firewall is missing) or `wrong-server` (the address) |
+| `contabo_ccm_firewall_openings{state}` | openings, each one port or range for one range of senders: `asked`, `open`, and `closing` for those that wait to be closed |
+| `contabo_ccm_firewall_steps_left` | changes at Contabo that are still to be made; in a dry run they never are |
+| `contabo_ccm_firewall_actions_total{action,result}` | `create`, `write-rules`, `activate` and `assign`, `done` or `failed`; `step` with `panic` is a mistake in the program |
+| `contabo_ccm_firewall_last_comparison_timestamp_seconds` | when Contabo's firewalls were last read and compared |
+
 Only the leader reports states, alerts, nodes that are not fenced and the last step. The regular readings are not in
 `contabo_ccm_contabo_calls_total`, and when they fail, no copy gives up leading. The usual metrics of a Go
 program and of the Kubernetes client are there too.
@@ -332,6 +504,9 @@ How the pieces fit:
 - `internal/fence` decides. It calls nobody and gets the time as a value.
 - `internal/controller` reads the cluster, asks `internal/fence` for the next step,
   writes it to the Node and does it. It also has the events and metrics.
+- `internal/firewall` decides which ports are opened and closed, in the same way.
+  `internal/cloudfirewall` reads and changes Contabo's firewalls, and `firewall.go` in
+  `internal/controller` connects the two with the cluster's Services.
 - `internal/config` reads the configuration and refuses what is dangerous.
 - `internal/app` builds the program on Kubernetes' framework for cloud controller
   managers (`k8s.io/cloud-provider`).

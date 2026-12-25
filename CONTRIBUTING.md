@@ -14,6 +14,10 @@ situation is unclear, the code does nothing and tells a person.
 - `internal/controller` translates the cluster for `internal/fence` and carries out
   its decisions. It decides nothing itself. What it writes is first decided once more
   on live data, because its cache can be behind.
+- `internal/firewall` holds every rule about which ports are opened, under the same
+  conditions as `internal/fence`. `internal/cloudfirewall` reads and changes Contabo's
+  firewalls. It gets no way to take a server off a firewall or to delete one: a server
+  on no firewall is open on every port.
 - `internal/app` holds what belongs to the program: flags, the election, the start.
   A power backend for tests is a file there with a build tag, whose `init` replaces
   `newBackend`. Releases are built without tags.
@@ -33,6 +37,22 @@ situation is unclear, the code does nothing and tells a person.
   stop. Annotations are no proof: a kubelet can edit those of its own Node.
 - A new action that changes something must be held back in a dry run.
   `TestDryRunInEveryState` names the actions it has seen; add the new one.
+
+## Rules for the firewall
+
+- It is less important than a lost node. Nothing in it may end the process, fail
+  `/healthz`, give up leadership, or share a login, a client or a lock with the part that
+  stops servers. `TestFenceWhileTheFirewallPartIsBroken` shows that a fence goes through
+  whatever is wrong there.
+- A mistake in its section of the configuration switches it off and nothing else, and
+  never ends a dry run. A new entry gets a case in `TestMistakesInTheFirewallSection`.
+- A server is put on the controller's firewall, or that firewall switched on, only while
+  another active firewall holds the server with its rules in effect. Otherwise it would lose every port
+  that no Service asks for.
+- "No list" and "an empty list" are different things. Only a complete list from
+  Kubernetes and from Contabo may close a port.
+- Every step begins with a new reading of both, and does one thing.
+- `TestNeverUnsafeUnderRandomChanges` checks these rules after every step and names the seed.
 
 ## Rules for a power backend
 
@@ -72,10 +92,13 @@ simulated cluster (`world_test.go`), which does what each decision says and asks
 again. A new rule needs a scenario that fails without it: take the rule out once and
 see the test fail.
 
+The stand-in has two API users: `FirewallUser` may only change firewalls, and `APIUser`
+everything else. So a test fails when one part uses the other's login.
+
 `internal/controller` and `internal/app` are tested against a real API server without
 nodes (`internal/kubetest`): a test creates pods and attachments and removes them as
 Kubernetes would. The first uses a clock the test moves; the second starts the
-finished program and takes about two minutes.
+finished program and takes about five minutes.
 
 `TestNeverUnsafeUnderRandomFaults` plays random faults and names the seed when
 something unsafe happens.

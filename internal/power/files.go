@@ -46,7 +46,7 @@ func (f *FromFiles) Status(ctx context.Context, server fence.Server) fence.Power
 		return fence.PowerReport{At: backend.now(), State: fence.PowerNoAnswer, Detail: err.Error(), Refused: true}
 	}
 	report := backend.Status(ctx, server)
-	report.Detail = withoutSecrets(report.Detail, login)
+	report.Detail = WithoutSecrets(report.Detail, login)
 	return report
 }
 
@@ -56,7 +56,7 @@ func (f *FromFiles) Stop(ctx context.Context, server fence.Server) error {
 		return err
 	}
 	if err := backend.Stop(ctx, server); err != nil {
-		return errors.New(withoutSecrets(err.Error(), login))
+		return errors.New(WithoutSecrets(err.Error(), login))
 	}
 	return nil
 }
@@ -67,7 +67,7 @@ func (f *FromFiles) open() (*Contabo, contabo.Credentials, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	backend := &Contabo{Now: f.Now, Timeout: f.Timeout}
-	login, err := readLogin(f.Dir)
+	login, err := ReadLogin(f.Dir)
 	if err != nil {
 		return backend, login, err
 	}
@@ -84,7 +84,8 @@ func (f *FromFiles) open() (*Contabo, contabo.Credentials, error) {
 	return backend, login, nil
 }
 
-func readLogin(dir string) (contabo.Credentials, error) {
+// ReadLogin fails when a file is missing or empty.
+func ReadLogin(dir string) (contabo.Credentials, error) {
 	var c contabo.Credentials
 	// Kubernetes replaces a mounted Secret by pointing the link ..data at
 	// another directory. Following it once keeps old and new values from being
@@ -115,7 +116,8 @@ func readLogin(dir string) (contabo.Credentials, error) {
 
 var bearer = regexp.MustCompile(`(?i)bearer\s+\S+`)
 
-func withoutSecrets(text string, login contabo.Credentials) string {
+// WithoutSecrets takes a login and tokens out of a text for logs and events.
+func WithoutSecrets(text string, login contabo.Credentials) string {
 	for _, secret := range []string{login.Password, login.ClientSecret, login.Username, login.ClientID} {
 		if secret != "" {
 			text = strings.ReplaceAll(text, secret, "[removed]")

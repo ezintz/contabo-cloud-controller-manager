@@ -18,6 +18,7 @@ import (
 
 	"github.com/ezintz/contabo-cloud-controller-manager/internal/contabo"
 	"github.com/ezintz/contabo-cloud-controller-manager/internal/fence"
+	"github.com/ezintz/contabo-cloud-controller-manager/internal/firewall"
 )
 
 const (
@@ -25,6 +26,9 @@ const (
 	// A node that is silent for less is usually only restarting or behind a
 	// short network fault.
 	shortestDelay = time.Minute
+
+	// Of the firewall, to keep the calls to Contabo few.
+	shortestCompareEvery = time.Minute
 
 	defaultCheckEvery = time.Hour
 	// Wrong logins in quick succession could get the API user locked.
@@ -35,6 +39,11 @@ const (
 type Config struct {
 	Fence   fence.Config
 	Contabo Contabo
+
+	Firewall *firewall.Config // nil while that part is off
+	// FirewallError is what is wrong in the firewall section, which switches that
+	// part off and nothing else.
+	FirewallError error
 
 	// Warnings are for a person: the file can be used, but probably does not do
 	// what was meant.
@@ -53,6 +62,8 @@ type file struct {
 	Nodes   []node      `yaml:"nodes"`
 	Timing  timing      `yaml:"timing"`
 	Contabo contaboPart `yaml:"contabo"`
+
+	Firewall yaml.Node `yaml:"firewall"`
 }
 
 type node struct {
@@ -217,6 +228,8 @@ func Parse(text []byte) (Config, error) {
 			c.Warnings = append(c.Warnings, one.key+" is not https: the login is sent in the clear. Only a stand-in for tests may be used like this.")
 		}
 	}
+
+	c.Firewall, c.FirewallError = c.readFirewall(&f.Firewall)
 
 	if n := len(c.Fence.Servers); n < 3 {
 		c.Warnings = append(c.Warnings, fmt.Sprintf("only %d nodes are listed: nothing will ever be switched off, because that needs two other Ready nodes and a majority", n))

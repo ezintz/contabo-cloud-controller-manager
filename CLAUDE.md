@@ -3,9 +3,11 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 A cloud controller manager for Contabo. Its main job is to cut the power of a lost Kubernetes node's server
-and then set the taint `node.kubernetes.io/out-of-service`, so that pods with volumes can move. Program,
+and then set the taint `node.kubernetes.io/out-of-service`, so that pods with volumes can move. A second, separate
+part opens ports in Contabo's firewall for Services that ask. Program,
 image and chart exist and are tested against a stand-in for Contabo, also in a local Kubernetes that loses
-nodes (`test/e2e`). No real server has been tried.
+nodes (`test/e2e`). No real server has been tried; of Contabo's real API
+only listing the firewalls was.
 
 The rules for the code are in CONTRIBUTING.md, loaded here:
 
@@ -27,7 +29,8 @@ Needs Go, helm and golangci-lint.
 CI fails when `api.gen.go` differs from what `make generate` writes. Never edit it by hand, nor
 `api/contabo-v1.yaml`, which is Contabo's description as published; `make update-api` replaces it.
 
-**Never call Contabo's real API to try something out.** A stop cuts a real server's power.
+**Never call Contabo's real API to try something out.** A stop cuts a real server's power, and a server on the
+wrong firewall loses its ports or opens all of them.
 
 ## How the pieces depend on each other
 
@@ -37,6 +40,9 @@ into "stopped". `fence`'s tests are in the package `fence_test`, so that they ca
 
 The loop in `internal/fence/world_test.go` (ask, write, act, ask again) is the contract
 `internal/controller/controller.go` follows. When one changes, change the other.
+
+`internal/firewall` and `internal/controller/firewall.go` are related in the same way as the two above, with
+`internal/cloudfirewall` in the place of `internal/power`. Its `Memory` may be lost at any time; that only delays closing.
 
 `test/e2e` runs the stand-in inside the runner and wraps it: a stop kills the node's container, and `stopped`
 is answered only after Docker says it is gone. It never touches ~/.kube/config. All nodes share one kernel and so

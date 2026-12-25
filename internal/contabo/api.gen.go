@@ -4,6 +4,7 @@
 package contabo
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
@@ -13,6 +14,162 @@ import (
 
 	"github.com/oapi-codegen/runtime"
 )
+
+// Defines values for CreateFirewallRequestStatus.
+const (
+	CreateFirewallRequestStatusActive   CreateFirewallRequestStatus = "active"
+	CreateFirewallRequestStatusInactive CreateFirewallRequestStatus = "inactive"
+)
+
+// Valid indicates whether the value is a known member of the CreateFirewallRequestStatus enum.
+func (e CreateFirewallRequestStatus) Valid() bool {
+	switch e {
+	case CreateFirewallRequestStatusActive:
+		return true
+	case CreateFirewallRequestStatusInactive:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FirewallResponseStatus.
+const (
+	FirewallResponseStatusActive   FirewallResponseStatus = "active"
+	FirewallResponseStatusInactive FirewallResponseStatus = "inactive"
+)
+
+// Valid indicates whether the value is a known member of the FirewallResponseStatus enum.
+func (e FirewallResponseStatus) Valid() bool {
+	switch e {
+	case FirewallResponseStatusActive:
+		return true
+	case FirewallResponseStatusInactive:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FirewallRuleRequestAction.
+const (
+	FirewallRuleRequestActionAccept FirewallRuleRequestAction = "accept"
+	FirewallRuleRequestActionDrop   FirewallRuleRequestAction = "drop"
+)
+
+// Valid indicates whether the value is a known member of the FirewallRuleRequestAction enum.
+func (e FirewallRuleRequestAction) Valid() bool {
+	switch e {
+	case FirewallRuleRequestActionAccept:
+		return true
+	case FirewallRuleRequestActionDrop:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FirewallRuleRequestProtocol.
+const (
+	FirewallRuleRequestProtocolEmpty FirewallRuleRequestProtocol = ""
+	FirewallRuleRequestProtocolIcmp  FirewallRuleRequestProtocol = "icmp"
+	FirewallRuleRequestProtocolTcp   FirewallRuleRequestProtocol = "tcp"
+	FirewallRuleRequestProtocolUdp   FirewallRuleRequestProtocol = "udp"
+)
+
+// Valid indicates whether the value is a known member of the FirewallRuleRequestProtocol enum.
+func (e FirewallRuleRequestProtocol) Valid() bool {
+	switch e {
+	case FirewallRuleRequestProtocolEmpty:
+		return true
+	case FirewallRuleRequestProtocolIcmp:
+		return true
+	case FirewallRuleRequestProtocolTcp:
+		return true
+	case FirewallRuleRequestProtocolUdp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FirewallRuleRequestStatus.
+const (
+	FirewallRuleRequestStatusActive   FirewallRuleRequestStatus = "active"
+	FirewallRuleRequestStatusInactive FirewallRuleRequestStatus = "inactive"
+)
+
+// Valid indicates whether the value is a known member of the FirewallRuleRequestStatus enum.
+func (e FirewallRuleRequestStatus) Valid() bool {
+	switch e {
+	case FirewallRuleRequestStatusActive:
+		return true
+	case FirewallRuleRequestStatusInactive:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FirewallRuleResponseAction.
+const (
+	FirewallRuleResponseActionAccept FirewallRuleResponseAction = "accept"
+	FirewallRuleResponseActionDrop   FirewallRuleResponseAction = "drop"
+)
+
+// Valid indicates whether the value is a known member of the FirewallRuleResponseAction enum.
+func (e FirewallRuleResponseAction) Valid() bool {
+	switch e {
+	case FirewallRuleResponseActionAccept:
+		return true
+	case FirewallRuleResponseActionDrop:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FirewallRuleResponseProtocol.
+const (
+	FirewallRuleResponseProtocolEmpty FirewallRuleResponseProtocol = ""
+	FirewallRuleResponseProtocolIcmp  FirewallRuleResponseProtocol = "icmp"
+	FirewallRuleResponseProtocolTcp   FirewallRuleResponseProtocol = "tcp"
+	FirewallRuleResponseProtocolUdp   FirewallRuleResponseProtocol = "udp"
+)
+
+// Valid indicates whether the value is a known member of the FirewallRuleResponseProtocol enum.
+func (e FirewallRuleResponseProtocol) Valid() bool {
+	switch e {
+	case FirewallRuleResponseProtocolEmpty:
+		return true
+	case FirewallRuleResponseProtocolIcmp:
+		return true
+	case FirewallRuleResponseProtocolTcp:
+		return true
+	case FirewallRuleResponseProtocolUdp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FirewallRuleResponseStatus.
+const (
+	FirewallRuleResponseStatusActive   FirewallRuleResponseStatus = "active"
+	FirewallRuleResponseStatusInactive FirewallRuleResponseStatus = "inactive"
+)
+
+// Valid indicates whether the value is a known member of the FirewallRuleResponseStatus enum.
+func (e FirewallRuleResponseStatus) Valid() bool {
+	switch e {
+	case FirewallRuleResponseStatusActive:
+		return true
+	case FirewallRuleResponseStatusInactive:
+		return true
+	default:
+		return false
+	}
+}
 
 // Defines values for InstanceResponseDefaultUser.
 const (
@@ -83,6 +240,51 @@ func (e InstanceResponseTenantId) Valid() bool {
 	}
 }
 
+// Defines values for InstanceStatusRepresentationStatus.
+const (
+	Deleting        InstanceStatusRepresentationStatus = "deleting"
+	ErrorDeleting   InstanceStatusRepresentationStatus = "error_deleting"
+	ErrorProcessing InstanceStatusRepresentationStatus = "error_processing"
+	Ok              InstanceStatusRepresentationStatus = "ok"
+	Processing      InstanceStatusRepresentationStatus = "processing"
+)
+
+// Valid indicates whether the value is a known member of the InstanceStatusRepresentationStatus enum.
+func (e InstanceStatusRepresentationStatus) Valid() bool {
+	switch e {
+	case Deleting:
+		return true
+	case ErrorDeleting:
+		return true
+	case ErrorProcessing:
+		return true
+	case Ok:
+		return true
+	case Processing:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListFirewallResponseDataStatus.
+const (
+	ListFirewallResponseDataStatusActive   ListFirewallResponseDataStatus = "active"
+	ListFirewallResponseDataStatusInactive ListFirewallResponseDataStatus = "inactive"
+)
+
+// Valid indicates whether the value is a known member of the ListFirewallResponseDataStatus enum.
+func (e ListFirewallResponseDataStatus) Valid() bool {
+	switch e {
+	case ListFirewallResponseDataStatusActive:
+		return true
+	case ListFirewallResponseDataStatusInactive:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListInstancesResponseDataDefaultUser.
 const (
 	ListInstancesResponseDataDefaultUserAdmin         ListInstancesResponseDataDefaultUser = "admin"
@@ -146,6 +348,24 @@ func (e ListInstancesResponseDataTenantId) Valid() bool {
 	case ListInstancesResponseDataTenantIdDE:
 		return true
 	case ListInstancesResponseDataTenantIdINT:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PatchFirewallRequestStatus.
+const (
+	PatchFirewallRequestStatusActive   PatchFirewallRequestStatus = "active"
+	PatchFirewallRequestStatusInactive PatchFirewallRequestStatus = "inactive"
+)
+
+// Valid indicates whether the value is a known member of the PatchFirewallRequestStatus enum.
+func (e PatchFirewallRequestStatus) Valid() bool {
+	switch e {
+	case PatchFirewallRequestStatusActive:
+		return true
+	case PatchFirewallRequestStatusInactive:
 		return true
 	default:
 		return false
@@ -338,6 +558,14 @@ type AdditionalIp struct {
 	V4 IpV43 `json:"v4"`
 }
 
+// AssignInstanceFirewallResponse defines model for AssignInstanceFirewallResponse.
+type AssignInstanceFirewallResponse struct {
+	// UnderscoreLinks Links for easy navigation.
+	//
+	// Example: {"firewall":"/v1/firewalls/2c93b255-286e-41f0-9b23-e7bddc1d95ca","instance":"/v1/compute/instances/100","self":"/v1/firewalls/2c93b255-286e-41f0-9b23-e7bddc1d95ca/instances/100"}
+	UnderscoreLinks InstanceAssignmentSelfLinks1 `json:"_links"`
+}
+
 // CheckCollectionCheckTemplates defines model for CheckCollectionCheckTemplates.
 type CheckCollectionCheckTemplates struct {
 	// CheckId Id of the check
@@ -388,11 +616,239 @@ type CheckCollectionTemplatesCheckTemplates struct {
 	RunConcurrent bool `json:"runConcurrent"`
 }
 
+// CreateFirewallRequest defines model for CreateFirewallRequest.
+type CreateFirewallRequest struct {
+	// Description The description of the firewall.
+	//
+	// Example: Allowing incoming HTTP traffic.
+	Description *string `json:"description,omitempty"`
+
+	// Name The name of the firewall.
+	//
+	// Example: My Firewall
+	Name  string        `json:"name"`
+	Rules *RulesRequest `json:"rules,omitempty"`
+
+	// Status The status of the firewall determines whether the rules are active or not.
+	//
+	// Example: active
+	Status CreateFirewallRequestStatus `json:"status"`
+}
+
+// CreateFirewallRequestStatus The status of the firewall determines whether the rules are active or not.
+//
+// Example: active
+type CreateFirewallRequestStatus string
+
+// CreateFirewallResponse defines model for CreateFirewallResponse.
+type CreateFirewallResponse struct {
+	// UnderscoreLinks Example: {"self":"/v1/firewalls/2c93b255-286e-41f0-9b23-e7bddc1d95ca"}
+	UnderscoreLinks SelfLinks          `json:"_links"`
+	Data            []FirewallResponse `json:"data"`
+}
+
 // FindInstanceResponse defines model for FindInstanceResponse.
 type FindInstanceResponse struct {
 	// UnderscoreLinks Example: {"self":"/v1/compute/instances/100"}
 	UnderscoreLinks SelfLinks          `json:"_links"`
 	Data            []InstanceResponse `json:"data"`
+}
+
+// FirewallResponse defines model for FirewallResponse.
+type FirewallResponse struct {
+	// CreatedDate The creation date time for the firewall
+	//
+	// Example: 2021-06-03T06:27:12.000Z
+	CreatedDate time.Time `json:"createdDate"`
+
+	// CustomerId Your customer number
+	//
+	// Example: 54321
+	CustomerId string `json:"customerId"`
+
+	// Description The description of the firewall.
+	//
+	// Example: Allowing incoming HTTP traffic.
+	Description string `json:"description"`
+
+	// FirewallId Your firewall id.
+	//
+	// Example: b943b25a-c8b5-4570-9135-4bbaa7615b81
+	FirewallId     string                         `json:"firewallId"`
+	InstanceStatus []InstanceStatusRepresentation `json:"instanceStatus"`
+	Instances      []InstanceDetails              `json:"instances"`
+
+	// Name The name of the firewall.
+	//
+	// Example: My Firewall
+	Name  string `json:"name"`
+	Rules Rules  `json:"rules"`
+
+	// Status Inactive status means no rules of this firewall are set for all assigned instances.
+	//
+	// Example: active
+	Status FirewallResponseStatus `json:"status"`
+
+	// TenantId Your customer tenant id
+	//
+	// Example: DE
+	TenantId string `json:"tenantId"`
+
+	// UpdatedDate The update date time for the firewall
+	//
+	// Example: 2021-06-13T06:27:12.000Z
+	UpdatedDate time.Time `json:"updatedDate"`
+}
+
+// FirewallResponseStatus Inactive status means no rules of this firewall are set for all assigned instances.
+//
+// Example: active
+type FirewallResponseStatus string
+
+// FirewallRuleRequest defines model for FirewallRuleRequest.
+type FirewallRuleRequest struct {
+	// Action Currently only `accept` is supported.
+	//
+	// Example: accept
+	Action FirewallRuleRequestAction `json:"action"`
+
+	// DestPorts Ports to specify allowed traffic. Not available for protocol `ICMP`. Port ranges can specified like in example.
+	//
+	// Example: ["80", "80-90"]
+	DestPorts []string `json:"destPorts"`
+
+	// DisplayName Display name for the firewall rule.
+	//
+	// Example: Allow HTTP Traffic
+	DisplayName *string `json:"displayName,omitempty"`
+
+	// Protocol Protocol for incoming traffic to be allowed. ‘tcp‘, ´udp´, ´icmp´ or ´´ empty value are allowed. Empty means any traffic.
+	//
+	// Example: tcp
+	Protocol FirewallRuleRequestProtocol `json:"protocol"`
+
+	// SrcCidr Source CIDR configuration. Use "AnyIPv4" to allow all IPv4 sources (0.0.0.0/0) or "AnyIPv6" to allow all IPv6 sources (::/0). Both can be combined to allow all IP sources. Regular CIDR notation is also supported.
+	SrcCidr SrcCidr `json:"srcCidr"`
+
+	// Status Status of the inbound rule. An inactive rule is removed from all assigned instances.
+	//
+	// Example: active
+	Status FirewallRuleRequestStatus `json:"status"`
+}
+
+// FirewallRuleRequestAction Currently only `accept` is supported.
+//
+// Example: accept
+type FirewallRuleRequestAction string
+
+// FirewallRuleRequestProtocol Protocol for incoming traffic to be allowed. ‘tcp‘, ´udp´, ´icmp´ or ´´ empty value are allowed. Empty means any traffic.
+//
+// Example: tcp
+type FirewallRuleRequestProtocol string
+
+// FirewallRuleRequestStatus Status of the inbound rule. An inactive rule is removed from all assigned instances.
+//
+// Example: active
+type FirewallRuleRequestStatus string
+
+// FirewallRuleResponse defines model for FirewallRuleResponse.
+type FirewallRuleResponse struct {
+	// Action Currently only `accept` is supported.
+	//
+	// Example: accept
+	Action FirewallRuleResponseAction `json:"action"`
+
+	// DestPorts Ports to specify allowed traffic. Not available for protocol `ICMP`. Port ranges can specified like in example.
+	//
+	// Example: ["80", "80-90"]
+	DestPorts []string `json:"destPorts"`
+
+	// DisplayName Display name for the firewall rule.
+	//
+	// Example: Allow HTTP Traffic
+	DisplayName string `json:"displayName"`
+
+	// Protocol Protocol for incoming traffic to be allowed. ‘tcp‘, ´udp´, ´icmp´ or ´´ empty value are allowed. Empty means any traffic.
+	//
+	// Example: tcp
+	Protocol FirewallRuleResponseProtocol `json:"protocol"`
+	SrcCidr  SrcCidr                      `json:"srcCidr"`
+
+	// Status Status of the inbound rule. An inactive rule is removed from all assigned instances.
+	//
+	// Example: active
+	Status FirewallRuleResponseStatus `json:"status"`
+}
+
+// FirewallRuleResponseAction Currently only `accept` is supported.
+//
+// Example: accept
+type FirewallRuleResponseAction string
+
+// FirewallRuleResponseProtocol Protocol for incoming traffic to be allowed. ‘tcp‘, ´udp´, ´icmp´ or ´´ empty value are allowed. Empty means any traffic.
+//
+// Example: tcp
+type FirewallRuleResponseProtocol string
+
+// FirewallRuleResponseStatus Status of the inbound rule. An inactive rule is removed from all assigned instances.
+//
+// Example: active
+type FirewallRuleResponseStatus string
+
+// InstanceAssignmentSelfLinks1 defines model for InstanceAssignmentSelfLinks1.
+type InstanceAssignmentSelfLinks1 struct {
+	// Firewall Link to related firewall.
+	Firewall string `json:"firewall"`
+
+	// Instance Link to assigned instance.
+	Instance string `json:"instance"`
+
+	// Self Link to current resource.
+	Self string `json:"self"`
+}
+
+// InstanceDetails defines model for InstanceDetails.
+type InstanceDetails struct {
+	// DataCenterName Name of the data center where the instance is located.
+	//
+	// Example: European Union (Germany) 1
+	DataCenterName string `json:"dataCenterName"`
+
+	// DataCenterSlug Slug of the data center where the instance is located.
+	//
+	// Example: EU1
+	DataCenterSlug string `json:"dataCenterSlug"`
+
+	// DisplayName Instance display name
+	//
+	// Example: Instance
+	DisplayName string `json:"displayName"`
+
+	// InstanceId Instance id which is assigned to firewall
+	//
+	// Example: 100
+	InstanceId int64     `json:"instanceId"`
+	IpConfig   IpConfig1 `json:"ipConfig"`
+
+	// Name Instance name
+	//
+	// Example: vmd12345
+	Name string `json:"name"`
+
+	// ProductId Product id
+	//
+	// Example: V1
+	ProductId string `json:"productId"`
+
+	// RegionName Name of the region where the instance is located.
+	//
+	// Example: European Union (Germany)
+	RegionName string `json:"regionName"`
+
+	// RegionSlug Slug of the region where the instance is located.
+	//
+	// Example: EU
+	RegionSlug string `json:"regionSlug"`
 }
 
 // InstanceResponse defines model for InstanceResponse.
@@ -650,6 +1106,29 @@ type InstanceStartActionResponseData struct {
 	TenantId string `json:"tenantId"`
 }
 
+// InstanceStatusRepresentation defines model for InstanceStatusRepresentation.
+type InstanceStatusRepresentation struct {
+	// ErrorMessage More detailed error message in case of error status.
+	//
+	// Example: Failed to assign instance to firewall
+	ErrorMessage *string `json:"errorMessage"`
+
+	// InstanceId Instance id which is assigned to the firewall.
+	//
+	// Example: 100
+	InstanceId int64 `json:"instanceId"`
+
+	// Status Instance status in firewall can be:<br/> `ok` - instance was successfully assigned <br/> `processing` -  creating firewall rules <br/> `deleting` - deleting firewall rules <br/> `error_processing` - error occurred while creating firewall rules <br/>  `error_deleting` - error occurred while deleting firewall rules
+	//
+	// Example: ok
+	Status InstanceStatusRepresentationStatus `json:"status"`
+}
+
+// InstanceStatusRepresentationStatus Instance status in firewall can be:<br/> `ok` - instance was successfully assigned <br/> `processing` -  creating firewall rules <br/> `deleting` - deleting firewall rules <br/> `error_processing` - error occurred while creating firewall rules <br/>  `error_deleting` - error occurred while deleting firewall rules
+//
+// Example: ok
+type InstanceStatusRepresentationStatus string
+
 // InstanceStopActionResponse defines model for InstanceStopActionResponse.
 type InstanceStopActionResponse struct {
 	// UnderscoreLinks Example: {"self":"/v1/compute/instances/12345/actions/stop"}
@@ -680,10 +1159,34 @@ type InstanceStopActionResponseData struct {
 	TenantId string `json:"tenantId"`
 }
 
+// IpConfig1 defines model for IpConfig1.
+type IpConfig1 struct {
+	V4 IpV42 `json:"v4"`
+	V6 IpV6  `json:"v6"`
+}
+
 // IpConfig2 defines model for IpConfig2.
 type IpConfig2 struct {
 	V4 IpV43 `json:"v4"`
 	V6 IpV6  `json:"v6"`
+}
+
+// IpV42 defines model for IpV42.
+type IpV42 struct {
+	// Gateway Gateway
+	//
+	// Example: 1.1.1.1
+	Gateway string `json:"gateway"`
+
+	// Ip IP Address
+	//
+	// Example: 192.168.0.1
+	Ip string `json:"ip"`
+
+	// NetmaskCidr Netmask CIDR
+	//
+	// Example: 19
+	NetmaskCidr int32 `json:"netmaskCidr"`
 }
 
 // IpV43 defines model for IpV43.
@@ -739,6 +1242,67 @@ type Links struct {
 	// Self Link to current resource.
 	Self string `json:"self"`
 }
+
+// ListFirewallResponse defines model for ListFirewallResponse.
+type ListFirewallResponse struct {
+	// UnderscoreLinks Example: {"first":"/v1/firewalls?page=1","last":"/v1/firewalls?page=101","next":"/v1/firewalls?page=21","previous":"/v1/firewalls?page=19","self":"/v1/firewalls?page=20"}
+	UnderscoreLinks Links `json:"_links"`
+
+	// UnderscorePagination Data about pagination like how many results, pages, page size.
+	UnderscorePagination PaginationMeta             `json:"_pagination"`
+	Data                 []ListFirewallResponseData `json:"data"`
+}
+
+// ListFirewallResponseData defines model for ListFirewallResponseData.
+type ListFirewallResponseData struct {
+	// CreatedDate The creation date time for the firewall
+	//
+	// Example: 2021-06-03T06:27:12.000Z
+	CreatedDate time.Time `json:"createdDate"`
+
+	// CustomerId Your customer number
+	//
+	// Example: 54321
+	CustomerId string `json:"customerId"`
+
+	// Description The description of the firewall.
+	//
+	// Example: Allowing incoming HTTP traffic.
+	Description string `json:"description"`
+
+	// FirewallId Your firewall id.
+	//
+	// Example: b943b25a-c8b5-4570-9135-4bbaa7615b81
+	FirewallId     string                         `json:"firewallId"`
+	InstanceStatus []InstanceStatusRepresentation `json:"instanceStatus"`
+	Instances      []InstanceDetails              `json:"instances"`
+
+	// Name The name of the firewall.
+	//
+	// Example: My Firewall
+	Name  string `json:"name"`
+	Rules Rules  `json:"rules"`
+
+	// Status Inactive status means no rules of this firewall are set for all assigned instances.
+	//
+	// Example: active
+	Status ListFirewallResponseDataStatus `json:"status"`
+
+	// TenantId Your customer tenant id
+	//
+	// Example: DE
+	TenantId string `json:"tenantId"`
+
+	// UpdatedDate The update date time for the firewall
+	//
+	// Example: 2021-06-13T06:27:12.000Z
+	UpdatedDate time.Time `json:"updatedDate"`
+}
+
+// ListFirewallResponseDataStatus Inactive status means no rules of this firewall are set for all assigned instances.
+//
+// Example: active
+type ListFirewallResponseDataStatus string
 
 // ListInstancesResponse defines model for ListInstancesResponse.
 type ListInstancesResponse struct {
@@ -938,6 +1502,48 @@ type PaginationMeta struct {
 	TotalPages float64 `json:"totalPages"`
 }
 
+// PatchFirewallRequest defines model for PatchFirewallRequest.
+type PatchFirewallRequest struct {
+	// Description The description of the firewall.
+	//
+	// Example: Allowing incoming HTTP traffic.
+	Description *string `json:"description,omitempty"`
+
+	// Name The name of the firewall
+	//
+	// Example: My Firewall
+	Name *string `json:"name,omitempty"`
+
+	// Status Active status of the firewall enables all rules, thus filtering traffic. Inactive status does not filter any traffic.
+	//
+	// Example: active
+	Status *PatchFirewallRequestStatus `json:"status,omitempty"`
+}
+
+// PatchFirewallRequestStatus Active status of the firewall enables all rules, thus filtering traffic. Inactive status does not filter any traffic.
+//
+// Example: active
+type PatchFirewallRequestStatus string
+
+// PatchFirewallResponse defines model for PatchFirewallResponse.
+type PatchFirewallResponse struct {
+	// UnderscoreLinks Example: {"self":"/v1/firewalls/2c93b255-286e-41f0-9b23-e7bddc1d95ca"}
+	UnderscoreLinks SelfLinks          `json:"_links"`
+	Data            []FirewallResponse `json:"data"`
+}
+
+// PutFirewallRequest defines model for PutFirewallRequest.
+type PutFirewallRequest struct {
+	Rules *RulesRequest `json:"rules,omitempty"`
+}
+
+// PutFirewallResponse defines model for PutFirewallResponse.
+type PutFirewallResponse struct {
+	// UnderscoreLinks Example: {"self":"/v1/firewalls/b943b25a-c8b5-4570-9135-4bbaa7615b81"}
+	UnderscoreLinks SelfLinks          `json:"_links"`
+	Data            []FirewallResponse `json:"data"`
+}
+
 // RemedyTemplateSummary defines model for RemedyTemplateSummary.
 type RemedyTemplateSummary struct {
 	// Description Translation key for the remedy description. Possible values: dummy_remedy_description, success_remedy_description, fail_remedy_description, instance_restart_remedy_description, instance_firewall_detach_remedy_description, instance_live_migration_remedy_description
@@ -966,10 +1572,33 @@ type RemedyTemplateSummaryDescription string
 // Example: instance_restart_remedy_name
 type RemedyTemplateSummaryName string
 
+// Rules defines model for Rules.
+type Rules struct {
+	Inbound []FirewallRuleResponse `json:"inbound"`
+}
+
+// RulesRequest defines model for RulesRequest.
+type RulesRequest struct {
+	Inbound []FirewallRuleRequest `json:"inbound"`
+}
+
 // SelfLinks defines model for SelfLinks.
 type SelfLinks struct {
 	// Self Link to current resource.
 	Self string `json:"self"`
+}
+
+// SrcCidr defines model for SrcCidr.
+type SrcCidr struct {
+	// Ipv4 IPv4 addresses in CIDR notation or "AnyIPv4" to allow all IPv4 sources (translates to 0.0.0.0/0)
+	//
+	// Example: ["192.168.0.1/24","AnyIPv4"]
+	Ipv4 *[]string `json:"ipv4,omitempty"`
+
+	// Ipv6 IPv6 addresses in CIDR notation or "AnyIPv6" to allow all IPv6 sources (translates to ::/0)
+	//
+	// Example: ["1:2:3:4:5:6:7:8/64","AnyIPv6"]
+	Ipv6 *[]string `json:"ipv6,omitempty"`
 }
 
 // InstanceStatus Instance's status
@@ -1087,6 +1716,75 @@ type StopParams struct {
 	XTraceId *string `json:"x-trace-id,omitempty"`
 }
 
+// RetrieveFirewallListParams defines parameters for RetrieveFirewallList.
+type RetrieveFirewallListParams struct {
+	// Page Number of page to be fetched.
+	Page *int64 `form:"page,omitempty" json:"page,omitempty"`
+
+	// Size Number of elements per page.
+	Size *int64 `form:"size,omitempty" json:"size,omitempty"`
+
+	// OrderBy Specify fields and ordering (ASC for ascending, DESC for descending) in following format `field:ASC|DESC`.
+	OrderBy *[]string `form:"orderBy,omitempty" json:"orderBy,omitempty"`
+
+	// Name The name of the firewall
+	Name *string `form:"name,omitempty" json:"name,omitempty"`
+
+	// InstanceIds Comma separated instance IDs.
+	InstanceIds *string `form:"instanceIds,omitempty" json:"instanceIds,omitempty"`
+
+	// XRequestId [Uuid4](https://en.wikipedia.org/wiki/Universally_unique_identifier#Version_4_(random)) to identify individual requests for support cases. You can use [uuidgenerator](https://www.uuidgenerator.net/version4) to generate them manually.
+	XRequestId string `json:"x-request-id"`
+
+	// XTraceId Identifier to trace group of requests.
+	XTraceId *string `json:"x-trace-id,omitempty"`
+}
+
+// CreateFirewallParams defines parameters for CreateFirewall.
+type CreateFirewallParams struct {
+	// XRequestId [Uuid4](https://en.wikipedia.org/wiki/Universally_unique_identifier#Version_4_(random)) to identify individual requests for support cases. You can use [uuidgenerator](https://www.uuidgenerator.net/version4) to generate them manually.
+	XRequestId string `json:"x-request-id"`
+
+	// XTraceId Identifier to trace group of requests.
+	XTraceId *string `json:"x-trace-id,omitempty"`
+}
+
+// PatchFirewallParams defines parameters for PatchFirewall.
+type PatchFirewallParams struct {
+	// XRequestId [Uuid4](https://en.wikipedia.org/wiki/Universally_unique_identifier#Version_4_(random)) to identify individual requests for support cases. You can use [uuidgenerator](https://www.uuidgenerator.net/version4) to generate them manually.
+	XRequestId string `json:"x-request-id"`
+
+	// XTraceId Identifier to trace group of requests.
+	XTraceId *string `json:"x-trace-id,omitempty"`
+}
+
+// PutFirewallParams defines parameters for PutFirewall.
+type PutFirewallParams struct {
+	// XRequestId [Uuid4](https://en.wikipedia.org/wiki/Universally_unique_identifier#Version_4_(random)) to identify individual requests for support cases. You can use [uuidgenerator](https://www.uuidgenerator.net/version4) to generate them manually.
+	XRequestId string `json:"x-request-id"`
+
+	// XTraceId Identifier to trace group of requests.
+	XTraceId *string `json:"x-trace-id,omitempty"`
+}
+
+// AssignInstanceFirewallParams defines parameters for AssignInstanceFirewall.
+type AssignInstanceFirewallParams struct {
+	// XRequestId [Uuid4](https://en.wikipedia.org/wiki/Universally_unique_identifier#Version_4_(random)) to identify individual requests for support cases. You can use [uuidgenerator](https://www.uuidgenerator.net/version4) to generate them manually.
+	XRequestId string `json:"x-request-id"`
+
+	// XTraceId Identifier to trace group of requests.
+	XTraceId *string `json:"x-trace-id,omitempty"`
+}
+
+// CreateFirewallJSONRequestBody defines body for CreateFirewall for application/json ContentType.
+type CreateFirewallJSONRequestBody = CreateFirewallRequest
+
+// PatchFirewallJSONRequestBody defines body for PatchFirewall for application/json ContentType.
+type PatchFirewallJSONRequestBody = PatchFirewallRequest
+
+// PutFirewallJSONRequestBody defines body for PutFirewall for application/json ContentType.
+type PutFirewallJSONRequestBody = PutFirewallRequest
+
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
 
@@ -1202,6 +1900,74 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/compute/instances/{instanceId}/actions/stop (the `Stop` operationId).
 	Stop(ctx context.Context, instanceId int64, params *StopParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RetrieveFirewallList List all firewalls
+	//
+	// List and filter all firewalls on your account.
+	//
+	// Corresponds with GET /v1/firewalls (the `RetrieveFirewallList` operationId).
+	RetrieveFirewallList(ctx context.Context, params *RetrieveFirewallListParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateFirewallWithBody Create a new firewall definition
+	//
+	// Create a new firewall definition by specifying its name and a set of rules. The status of the firewall determines whether the rules are active or not.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/firewalls (the `CreateFirewall` operationId).
+	CreateFirewallWithBody(ctx context.Context, params *CreateFirewallParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateFirewall Create a new firewall definition
+	//
+	// Create a new firewall definition by specifying its name and a set of rules. The status of the firewall determines whether the rules are active or not.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/firewalls (the `CreateFirewall` operationId).
+	CreateFirewall(ctx context.Context, params *CreateFirewallParams, body CreateFirewallJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PatchFirewallWithBody Update a firewall by id
+	//
+	// Update a firewall by id in your account.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /v1/firewalls/{firewallId} (the `PatchFirewall` operationId).
+	PatchFirewallWithBody(ctx context.Context, firewallId string, params *PatchFirewallParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PatchFirewall Update a firewall by id
+	//
+	// Update a firewall by id in your account.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /v1/firewalls/{firewallId} (the `PatchFirewall` operationId).
+	PatchFirewall(ctx context.Context, firewallId string, params *PatchFirewallParams, body PatchFirewallJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutFirewallWithBody Update specific firewall rules
+	//
+	// Set rules for a specific firewall. Currently only inbound rules are allowed to be configured.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/firewalls/{firewallId} (the `PutFirewall` operationId).
+	PutFirewallWithBody(ctx context.Context, firewallId string, params *PutFirewallParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutFirewall Update specific firewall rules
+	//
+	// Set rules for a specific firewall. Currently only inbound rules are allowed to be configured.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/firewalls/{firewallId} (the `PutFirewall` operationId).
+	PutFirewall(ctx context.Context, firewallId string, params *PutFirewallParams, body PutFirewallJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AssignInstanceFirewall Add instance to a firewall
+	//
+	// Add a specific instance to a firewall.
+	//
+	// Corresponds with POST /v1/firewalls/{firewallId}/instances/{instanceId} (the `AssignInstanceFirewall` operationId).
+	AssignInstanceFirewall(ctx context.Context, firewallId string, instanceId int64, params *AssignInstanceFirewallParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // RetrieveInstancesList List instances
@@ -1296,6 +2062,154 @@ func (c *Client) Start(ctx context.Context, instanceId int64, params *StartParam
 // Corresponds with POST /v1/compute/instances/{instanceId}/actions/stop (the `Stop` operationId).
 func (c *Client) Stop(ctx context.Context, instanceId int64, params *StopParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewStopRequest(c.Server, instanceId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RetrieveFirewallList List all firewalls
+//
+// List and filter all firewalls on your account.
+//
+// Corresponds with GET /v1/firewalls (the `RetrieveFirewallList` operationId).
+func (c *Client) RetrieveFirewallList(ctx context.Context, params *RetrieveFirewallListParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRetrieveFirewallListRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateFirewallWithBody Create a new firewall definition
+//
+// Create a new firewall definition by specifying its name and a set of rules. The status of the firewall determines whether the rules are active or not.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/firewalls (the `CreateFirewall` operationId).
+func (c *Client) CreateFirewallWithBody(ctx context.Context, params *CreateFirewallParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateFirewallRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateFirewall Create a new firewall definition
+//
+// Create a new firewall definition by specifying its name and a set of rules. The status of the firewall determines whether the rules are active or not.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/firewalls (the `CreateFirewall` operationId).
+func (c *Client) CreateFirewall(ctx context.Context, params *CreateFirewallParams, body CreateFirewallJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateFirewallRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PatchFirewallWithBody Update a firewall by id
+//
+// Update a firewall by id in your account.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /v1/firewalls/{firewallId} (the `PatchFirewall` operationId).
+func (c *Client) PatchFirewallWithBody(ctx context.Context, firewallId string, params *PatchFirewallParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPatchFirewallRequestWithBody(c.Server, firewallId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PatchFirewall Update a firewall by id
+//
+// Update a firewall by id in your account.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /v1/firewalls/{firewallId} (the `PatchFirewall` operationId).
+func (c *Client) PatchFirewall(ctx context.Context, firewallId string, params *PatchFirewallParams, body PatchFirewallJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPatchFirewallRequest(c.Server, firewallId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutFirewallWithBody Update specific firewall rules
+//
+// Set rules for a specific firewall. Currently only inbound rules are allowed to be configured.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/firewalls/{firewallId} (the `PutFirewall` operationId).
+func (c *Client) PutFirewallWithBody(ctx context.Context, firewallId string, params *PutFirewallParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutFirewallRequestWithBody(c.Server, firewallId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutFirewall Update specific firewall rules
+//
+// Set rules for a specific firewall. Currently only inbound rules are allowed to be configured.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/firewalls/{firewallId} (the `PutFirewall` operationId).
+func (c *Client) PutFirewall(ctx context.Context, firewallId string, params *PutFirewallParams, body PutFirewallJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutFirewallRequest(c.Server, firewallId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AssignInstanceFirewall Add instance to a firewall
+//
+// Add a specific instance to a firewall.
+//
+// Corresponds with POST /v1/firewalls/{firewallId}/instances/{instanceId} (the `AssignInstanceFirewall` operationId).
+func (c *Client) AssignInstanceFirewall(ctx context.Context, firewallId string, instanceId int64, params *AssignInstanceFirewallParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAssignInstanceFirewallRequest(c.Server, firewallId, instanceId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1878,6 +2792,403 @@ func NewStopRequest(server string, instanceId int64, params *StopParams) (*http.
 	return req, nil
 }
 
+// NewRetrieveFirewallListRequest constructs an http.Request for the RetrieveFirewallList method
+func NewRetrieveFirewallListRequest(server string, params *RetrieveFirewallListParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/firewalls"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Page != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "page", *params.Page, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Size != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "size", *params.Size, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.OrderBy != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "orderBy", *params.OrderBy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Name != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "name", *params.Name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.InstanceIds != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "instanceIds", *params.InstanceIds, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "x-request-id", params.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("x-request-id", headerParam0)
+
+		if params.XTraceId != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "x-trace-id", *params.XTraceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("x-trace-id", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewCreateFirewallRequest calls the generic CreateFirewall builder with application/json body
+func NewCreateFirewallRequest(server string, params *CreateFirewallParams, body CreateFirewallJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateFirewallRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewCreateFirewallRequestWithBody constructs an http.Request for the CreateFirewall method, with any body, and a specified content type
+func NewCreateFirewallRequestWithBody(server string, params *CreateFirewallParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/firewalls"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "x-request-id", params.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("x-request-id", headerParam0)
+
+		if params.XTraceId != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "x-trace-id", *params.XTraceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("x-trace-id", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewPatchFirewallRequest calls the generic PatchFirewall builder with application/json body
+func NewPatchFirewallRequest(server string, firewallId string, params *PatchFirewallParams, body PatchFirewallJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPatchFirewallRequestWithBody(server, firewallId, params, "application/json", bodyReader)
+}
+
+// NewPatchFirewallRequestWithBody constructs an http.Request for the PatchFirewall method, with any body, and a specified content type
+func NewPatchFirewallRequestWithBody(server string, firewallId string, params *PatchFirewallParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "firewallId", firewallId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/firewalls/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "x-request-id", params.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("x-request-id", headerParam0)
+
+		if params.XTraceId != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "x-trace-id", *params.XTraceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("x-trace-id", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewPutFirewallRequest calls the generic PutFirewall builder with application/json body
+func NewPutFirewallRequest(server string, firewallId string, params *PutFirewallParams, body PutFirewallJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutFirewallRequestWithBody(server, firewallId, params, "application/json", bodyReader)
+}
+
+// NewPutFirewallRequestWithBody constructs an http.Request for the PutFirewall method, with any body, and a specified content type
+func NewPutFirewallRequestWithBody(server string, firewallId string, params *PutFirewallParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "firewallId", firewallId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/firewalls/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "x-request-id", params.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("x-request-id", headerParam0)
+
+		if params.XTraceId != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "x-trace-id", *params.XTraceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("x-trace-id", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewAssignInstanceFirewallRequest constructs an http.Request for the AssignInstanceFirewall method
+func NewAssignInstanceFirewallRequest(server string, firewallId string, instanceId int64, params *AssignInstanceFirewallParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "firewallId", firewallId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "instanceId", instanceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/firewalls/" + pathParam0 + "/instances/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "x-request-id", params.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("x-request-id", headerParam0)
+
+		if params.XTraceId != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "x-trace-id", *params.XTraceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("x-trace-id", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -1975,6 +3286,78 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/compute/instances/{instanceId}/actions/stop (the `Stop` operationId).
 	StopWithResponse(ctx context.Context, instanceId int64, params *StopParams, reqEditors ...RequestEditorFn) (*StopReply, error)
+
+	// RetrieveFirewallListWithResponse List all firewalls
+	//
+	// List and filter all firewalls on your account.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/firewalls (the `RetrieveFirewallList` operationId).
+	RetrieveFirewallListWithResponse(ctx context.Context, params *RetrieveFirewallListParams, reqEditors ...RequestEditorFn) (*RetrieveFirewallListReply, error)
+
+	// CreateFirewallWithBodyWithResponse Create a new firewall definition
+	//
+	// Create a new firewall definition by specifying its name and a set of rules. The status of the firewall determines whether the rules are active or not.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/firewalls (the `CreateFirewall` operationId).
+	CreateFirewallWithBodyWithResponse(ctx context.Context, params *CreateFirewallParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateFirewallReply, error)
+
+	// CreateFirewallWithResponse Create a new firewall definition
+	//
+	// Create a new firewall definition by specifying its name and a set of rules. The status of the firewall determines whether the rules are active or not.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/firewalls (the `CreateFirewall` operationId).
+	CreateFirewallWithResponse(ctx context.Context, params *CreateFirewallParams, body CreateFirewallJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateFirewallReply, error)
+
+	// PatchFirewallWithBodyWithResponse Update a firewall by id
+	//
+	// Update a firewall by id in your account.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /v1/firewalls/{firewallId} (the `PatchFirewall` operationId).
+	PatchFirewallWithBodyWithResponse(ctx context.Context, firewallId string, params *PatchFirewallParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PatchFirewallReply, error)
+
+	// PatchFirewallWithResponse Update a firewall by id
+	//
+	// Update a firewall by id in your account.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /v1/firewalls/{firewallId} (the `PatchFirewall` operationId).
+	PatchFirewallWithResponse(ctx context.Context, firewallId string, params *PatchFirewallParams, body PatchFirewallJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchFirewallReply, error)
+
+	// PutFirewallWithBodyWithResponse Update specific firewall rules
+	//
+	// Set rules for a specific firewall. Currently only inbound rules are allowed to be configured.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/firewalls/{firewallId} (the `PutFirewall` operationId).
+	PutFirewallWithBodyWithResponse(ctx context.Context, firewallId string, params *PutFirewallParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutFirewallReply, error)
+
+	// PutFirewallWithResponse Update specific firewall rules
+	//
+	// Set rules for a specific firewall. Currently only inbound rules are allowed to be configured.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/firewalls/{firewallId} (the `PutFirewall` operationId).
+	PutFirewallWithResponse(ctx context.Context, firewallId string, params *PutFirewallParams, body PutFirewallJSONRequestBody, reqEditors ...RequestEditorFn) (*PutFirewallReply, error)
+
+	// AssignInstanceFirewallWithResponse Add instance to a firewall
+	//
+	// Add a specific instance to a firewall.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/firewalls/{firewallId}/instances/{instanceId} (the `AssignInstanceFirewall` operationId).
+	AssignInstanceFirewallWithResponse(ctx context.Context, firewallId string, instanceId int64, params *AssignInstanceFirewallParams, reqEditors ...RequestEditorFn) (*AssignInstanceFirewallReply, error)
 }
 
 type RetrieveInstancesListReply struct {
@@ -2223,6 +3606,211 @@ func (r StopReply) ContentType() string {
 	return ""
 }
 
+type RetrieveFirewallListReply struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ListFirewallResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RetrieveFirewallListReply) GetJSON200() *ListFirewallResponse {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r RetrieveFirewallListReply) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RetrieveFirewallListReply) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RetrieveFirewallListReply) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RetrieveFirewallListReply) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateFirewallReply struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *CreateFirewallResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateFirewallReply) GetJSON201() *CreateFirewallResponse {
+	return r.JSON201
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateFirewallReply) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateFirewallReply) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateFirewallReply) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateFirewallReply) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PatchFirewallReply struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PatchFirewallResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PatchFirewallReply) GetJSON200() *PatchFirewallResponse {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r PatchFirewallReply) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PatchFirewallReply) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PatchFirewallReply) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PatchFirewallReply) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutFirewallReply struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PutFirewallResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutFirewallReply) GetJSON200() *PutFirewallResponse {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r PutFirewallReply) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutFirewallReply) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutFirewallReply) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutFirewallReply) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AssignInstanceFirewallReply struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *AssignInstanceFirewallResponse
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r AssignInstanceFirewallReply) GetJSON201() *AssignInstanceFirewallResponse {
+	return r.JSON201
+}
+
+// GetBody returns the raw response body bytes
+func (r AssignInstanceFirewallReply) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AssignInstanceFirewallReply) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AssignInstanceFirewallReply) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AssignInstanceFirewallReply) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // RetrieveInstancesListWithResponse List instances
 //
 // List and filter all instances in your account.
@@ -2311,6 +3899,126 @@ func (c *ClientWithResponses) StopWithResponse(ctx context.Context, instanceId i
 		return nil, err
 	}
 	return ParseStopReply(rsp)
+}
+
+// RetrieveFirewallListWithResponse List all firewalls
+//
+// List and filter all firewalls on your account.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/firewalls (the `RetrieveFirewallList` operationId).
+func (c *ClientWithResponses) RetrieveFirewallListWithResponse(ctx context.Context, params *RetrieveFirewallListParams, reqEditors ...RequestEditorFn) (*RetrieveFirewallListReply, error) {
+	rsp, err := c.RetrieveFirewallList(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRetrieveFirewallListReply(rsp)
+}
+
+// CreateFirewallWithBodyWithResponse Create a new firewall definition
+//
+// Create a new firewall definition by specifying its name and a set of rules. The status of the firewall determines whether the rules are active or not.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/firewalls (the `CreateFirewall` operationId).
+func (c *ClientWithResponses) CreateFirewallWithBodyWithResponse(ctx context.Context, params *CreateFirewallParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateFirewallReply, error) {
+	rsp, err := c.CreateFirewallWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateFirewallReply(rsp)
+}
+
+// CreateFirewallWithResponse Create a new firewall definition
+//
+// Create a new firewall definition by specifying its name and a set of rules. The status of the firewall determines whether the rules are active or not.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/firewalls (the `CreateFirewall` operationId).
+func (c *ClientWithResponses) CreateFirewallWithResponse(ctx context.Context, params *CreateFirewallParams, body CreateFirewallJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateFirewallReply, error) {
+	rsp, err := c.CreateFirewall(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateFirewallReply(rsp)
+}
+
+// PatchFirewallWithBodyWithResponse Update a firewall by id
+//
+// Update a firewall by id in your account.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /v1/firewalls/{firewallId} (the `PatchFirewall` operationId).
+func (c *ClientWithResponses) PatchFirewallWithBodyWithResponse(ctx context.Context, firewallId string, params *PatchFirewallParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PatchFirewallReply, error) {
+	rsp, err := c.PatchFirewallWithBody(ctx, firewallId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePatchFirewallReply(rsp)
+}
+
+// PatchFirewallWithResponse Update a firewall by id
+//
+// Update a firewall by id in your account.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /v1/firewalls/{firewallId} (the `PatchFirewall` operationId).
+func (c *ClientWithResponses) PatchFirewallWithResponse(ctx context.Context, firewallId string, params *PatchFirewallParams, body PatchFirewallJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchFirewallReply, error) {
+	rsp, err := c.PatchFirewall(ctx, firewallId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePatchFirewallReply(rsp)
+}
+
+// PutFirewallWithBodyWithResponse Update specific firewall rules
+//
+// Set rules for a specific firewall. Currently only inbound rules are allowed to be configured.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/firewalls/{firewallId} (the `PutFirewall` operationId).
+func (c *ClientWithResponses) PutFirewallWithBodyWithResponse(ctx context.Context, firewallId string, params *PutFirewallParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutFirewallReply, error) {
+	rsp, err := c.PutFirewallWithBody(ctx, firewallId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutFirewallReply(rsp)
+}
+
+// PutFirewallWithResponse Update specific firewall rules
+//
+// Set rules for a specific firewall. Currently only inbound rules are allowed to be configured.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/firewalls/{firewallId} (the `PutFirewall` operationId).
+func (c *ClientWithResponses) PutFirewallWithResponse(ctx context.Context, firewallId string, params *PutFirewallParams, body PutFirewallJSONRequestBody, reqEditors ...RequestEditorFn) (*PutFirewallReply, error) {
+	rsp, err := c.PutFirewall(ctx, firewallId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutFirewallReply(rsp)
+}
+
+// AssignInstanceFirewallWithResponse Add instance to a firewall
+//
+// Add a specific instance to a firewall.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/firewalls/{firewallId}/instances/{instanceId} (the `AssignInstanceFirewall` operationId).
+func (c *ClientWithResponses) AssignInstanceFirewallWithResponse(ctx context.Context, firewallId string, instanceId int64, params *AssignInstanceFirewallParams, reqEditors ...RequestEditorFn) (*AssignInstanceFirewallReply, error) {
+	rsp, err := c.AssignInstanceFirewall(ctx, firewallId, instanceId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAssignInstanceFirewallReply(rsp)
 }
 
 // ParseRetrieveInstancesListReply parses an HTTP response from a RetrieveInstancesListWithResponse call
@@ -2459,6 +4167,136 @@ func ParseStopReply(rsp *http.Response) (*StopReply, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest InstanceStopActionResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRetrieveFirewallListReply parses an HTTP response from a RetrieveFirewallListWithResponse call
+func ParseRetrieveFirewallListReply(rsp *http.Response) (*RetrieveFirewallListReply, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RetrieveFirewallListReply{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListFirewallResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateFirewallReply parses an HTTP response from a CreateFirewallWithResponse call
+func ParseCreateFirewallReply(rsp *http.Response) (*CreateFirewallReply, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateFirewallReply{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest CreateFirewallResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePatchFirewallReply parses an HTTP response from a PatchFirewallWithResponse call
+func ParsePatchFirewallReply(rsp *http.Response) (*PatchFirewallReply, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PatchFirewallReply{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PatchFirewallResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutFirewallReply parses an HTTP response from a PutFirewallWithResponse call
+func ParsePutFirewallReply(rsp *http.Response) (*PutFirewallReply, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutFirewallReply{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PutFirewallResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAssignInstanceFirewallReply parses an HTTP response from a AssignInstanceFirewallWithResponse call
+func ParseAssignInstanceFirewallReply(rsp *http.Response) (*AssignInstanceFirewallReply, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AssignInstanceFirewallReply{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest AssignInstanceFirewallResponse
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

@@ -10,6 +10,25 @@
 {{- fail (printf "node %s: %v is not a server id" .name .instanceId) }}
 {{- end }}
 {{- end }}
+{{- /* For a mistake here the program would switch the firewall part off and go on. Seen now is better. */}}
+{{- with .Values.firewall }}
+{{- range $key, $value := . }}
+{{- if not (has $key (list "enabled" "dryRun" "credentialsSecret" "clusterName" "name" "allow" "closeDelay" "compareEvery")) }}
+{{- fail (printf "firewall.%s is unknown" $key) }}
+{{- end }}
+{{- end }}
+{{- if not (and (kindIs "bool" .enabled) (kindIs "bool" .dryRun)) }}
+{{- fail "firewall.enabled and firewall.dryRun must be true or false, without quotes" }}
+{{- end }}
+{{- if .enabled }}
+{{- if not .clusterName }}
+{{- fail "firewall.clusterName is empty: it tells this cluster's firewall apart from others in the Contabo account" }}
+{{- end }}
+{{- if eq (toString .credentialsSecret) $.Values.credentialsSecret }}
+{{- fail "firewall.credentialsSecret and credentialsSecret are the same: the login that opens ports must not be the one that stops servers" }}
+{{- end }}
+{{- end }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -30,4 +49,7 @@ data:
     {{- end }}
     {{- with .Values.contabo }}
     contabo: {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- if .Values.firewall.enabled }}
+    firewall: {{- toYaml (omit .Values.firewall "credentialsSecret") | nindent 6 }}
     {{- end }}

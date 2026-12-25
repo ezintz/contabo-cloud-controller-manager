@@ -253,10 +253,15 @@ func (e *test) findServers(ctx context.Context) error {
 	if err := os.WriteFile(e.valuesFile()+".timing", []byte("timing:\n"+timing), 0o600); err != nil {
 		return err
 	}
-	if err := e.tool(ctx, "", "kubectl", "-n", system, "create", "secret", "generic", "contabo-login",
-		"--from-literal="+power.FileClientID+"="+fakeapi.ClientID, "--from-literal="+power.FileClientSecret+"="+fakeapi.ClientSecret,
-		"--from-literal="+power.FileAPIUser+"="+fakeapi.APIUser, "--from-literal="+power.FileAPIPassword+"="+fakeapi.APIPassword); err != nil {
-		return err
+	for _, login := range [][3]string{
+		{"contabo-login", fakeapi.APIUser, fakeapi.APIPassword},
+		{firewallSecret, fakeapi.FirewallUser, fakeapi.FirewallPassword},
+	} {
+		if err := e.tool(ctx, "", "kubectl", "-n", system, "create", "secret", "generic", login[0],
+			"--from-literal="+power.FileClientID+"="+fakeapi.ClientID, "--from-literal="+power.FileClientSecret+"="+fakeapi.ClientSecret,
+			"--from-literal="+power.FileAPIUser+"="+login[1], "--from-literal="+power.FileAPIPassword+"="+login[2]); err != nil {
+			return err
+		}
 	}
 	e.observer = &observer{client: e.client, alerts: map[string]bool{}}
 	go e.observer.run(ctx)
@@ -311,9 +316,16 @@ func (e *test) install(ctx context.Context, dryRun bool) error {
 	if e.dryRun != nil && *e.dryRun == dryRun {
 		return nil
 	}
-	log.Printf("installing the chart with dryRun=%t", dryRun)
-	if err := e.tool(ctx, "", "helm", "upgrade", "--install", controller.Name, "charts/"+controller.Name, "--namespace", system,
-		"--values", e.valuesFile(), "--values", e.valuesFile()+".timing", "--set", fmt.Sprintf("dryRun=%t", dryRun)); err != nil {
+	return e.release(ctx, dryRun)
+}
+
+// release installs the chart whatever is there already, with more arguments for helm
+// that hold for this release only.
+func (e *test) release(ctx context.Context, dryRun bool, more ...string) error {
+	log.Printf("installing the chart with dryRun=%t %s", dryRun, strings.Join(more, " "))
+	args := append([]string{"upgrade", "--install", controller.Name, "charts/" + controller.Name, "--namespace", system,
+		"--values", e.valuesFile(), "--values", e.valuesFile() + ".timing", "--set", fmt.Sprintf("dryRun=%t", dryRun)}, more...)
+	if err := e.tool(ctx, "", "helm", args...); err != nil {
 		return err
 	}
 	if err := e.tool(ctx, "", "kubectl", "-n", system, "rollout", "status", "deployment/"+controller.Name, "--timeout=5m"); err != nil {

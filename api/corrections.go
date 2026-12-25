@@ -36,6 +36,11 @@ var corrections = []correction{
 	{"InstanceResponse", "sshKeys", optional},
 	{"ListInstancesResponseData", "applicationId", nullable},
 	{"ListInstancesResponseData", "sshKeys", optional},
+
+	// Where nothing went wrong with a server on a firewall, the error message is
+	// null, and so is the name of a rule that was made without one.
+	{"InstanceStatusRepresentation", "errorMessage", nullable},
+	{"FirewallRuleResponse", "displayName", nullable},
 }
 
 // keepGoType stops the client generator from turning a corrected field into a

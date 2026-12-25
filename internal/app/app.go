@@ -1,5 +1,6 @@
 // Package app puts the program together from the framework all cloud controller
-// managers use (k8s.io/cloud-provider) and the controller for lost nodes.
+// managers use (k8s.io/cloud-provider), the controller for lost nodes and the one for
+// the firewall.
 package app
 
 import (
@@ -34,21 +35,33 @@ import (
 // LostNodeController is the controller's name for the flag --controllers.
 const LostNodeController = "lost-node-controller"
 
+// FirewallController is the name of the controller that opens ports for Services.
+const FirewallController = "service-firewall-controller"
+
 const long = `The cloud controller manager for Contabo. It switches off the server of a lost
 node through Contabo's API and then marks the node as out of service, so that
 Kubernetes starts its pods with volumes on another node.
 
 It only says what it would do until "dryRun: false" is in the file given with
---cloud-config. The controllers other cloud controller managers have (nodes, node
+--cloud-config.
+
+It can also open ports in Contabo's firewall for Services that ask for it. That part
+is off until "firewall: {enabled: true}" is in the same file, and has a dry run and a
+Contabo login of its own.
+
+The controllers other cloud controller managers have (nodes, node
 lifecycle, load balancers, routes) are off, and do nothing when switched on.`
 
 type settings struct {
 	nodeName       string
 	credentialsDir string
+	firewallDir    string
 
 	config  config.Config
 	backend power.Backend
 	metrics *controller.Metrics
+
+	firewallMetrics *controller.FirewallMetrics // nil while that part is off
 }
 
 // Command is the whole program.
@@ -67,14 +80,21 @@ func Command() (*cobra.Command, error) {
 	election.RenewDeadline.Duration = 30 * time.Second
 	election.RetryPeriod.Duration = 10 * time.Second
 
-	s := &settings{nodeName: os.Getenv("NODE_NAME"), credentialsDir: "/etc/contabo"}
+	s := &settings{nodeName: os.Getenv("NODE_NAME"), credentialsDir: "/etc/contabo", firewallDir: "/etc/contabo-firewall"}
 	flags := cliflag.NamedFlagSets{}
 	own := flags.FlagSet(LostNodeController)
 	own.StringVar(&s.nodeName, "node-name", s.nodeName, "The node this copy runs on, which it never switches off. Defaults to the variable NODE_NAME.")
 	own.StringVar(&s.credentialsDir, "contabo-credentials-dir", s.credentialsDir, "The directory with the Contabo login in the files "+
 		power.FileClientID+", "+power.FileClientSecret+", "+power.FileAPIUser+" and "+power.FileAPIPassword+". They are read again before every call.")
 
-	controllers := map[string]ccm.ControllerInitFuncConstructor{LostNodeController: {Constructor: s.controller}}
+	ports := flags.FlagSet(FirewallController)
+	ports.StringVar(&s.firewallDir, "contabo-firewall-credentials-dir", s.firewallDir, "The directory with the Contabo login that may change firewalls, in files of the same names. "+
+		"Without it no port is opened or closed; lost nodes are dealt with all the same.")
+
+	controllers := map[string]ccm.ControllerInitFuncConstructor{
+		LostNodeController: {Constructor: s.controller},
+		FirewallController: {Constructor: s.firewall},
+	}
 	for name, standard := range ccm.DefaultInitFuncConstructors {
 		controllers[name] = standard
 		ccm.ControllersDisabledByDefault.Insert(name)
@@ -135,6 +155,18 @@ func (s *settings) load(c *ccmconfig.CompletedConfig) error {
 	s.backend = newBackend(s.config, s.credentialsDir)
 	s.metrics = controller.NewMetrics(!s.config.Fence.Enforce, nil)
 	legacyregistry.RawMustRegister(s.metrics)
+	legacyregistry.RawMustRegister(controller.NewFirewallConfigError(s.config.FirewallError != nil))
+	if s.config.FirewallError != nil {
+		klog.ErrorS(s.config.FirewallError, "Needs attention: the firewall section of the configuration has a mistake. "+
+			"That part is off, and no port is opened or closed; lost nodes are dealt with as configured")
+	}
+	if s.config.Firewall != nil {
+		if !s.config.Firewall.Enforce {
+			klog.InfoS("Dry run of the firewall: no port is opened or closed. Set firewall.dryRun to false in the configuration to change that")
+		}
+		s.firewallMetrics = controller.NewFirewallMetrics(!s.config.Firewall.Enforce)
+		legacyregistry.RawMustRegister(s.firewallMetrics)
+	}
 	return nil
 }
 
@@ -158,6 +190,25 @@ func (s *settings) controller(_ ccm.ControllerInitContext, c *ccmconfig.Complete
 			}
 		}()
 		return healthy{lost}, true, nil
+	}
+}
+
+// firewall is started like controller, in the copy that leads. It never returns an
+// error and has no health check: the framework would end the process on the first and
+// Kubernetes on the second, and with it the watch over lost nodes.
+func (s *settings) firewall(_ ccm.ControllerInitContext, c *ccmconfig.CompletedConfig, _ cloudprovider.Interface) ccm.InitFunc {
+	return func(ctx context.Context, _ genericcm.ControllerContext) (frameworkcontroller.Interface, bool, error) {
+		if s.config.Firewall == nil {
+			return nil, false, nil
+		}
+		const name = controller.Name + "-firewall"
+		go controller.NewFirewall(controller.FirewallOptions{
+			Config: *s.config.Firewall, Backend: newFirewallBackend(s.config, s.firewallDir), Metrics: s.firewallMetrics,
+			// A client of its own has its own limit of requests.
+			Client: c.ClientBuilder.ClientOrDie(name),
+			Events: c.EventBroadcaster.NewRecorder(scheme.Scheme, corev1.EventSource{Component: name}),
+		}).Run(ctx)
+		return nil, true, nil
 	}
 }
 

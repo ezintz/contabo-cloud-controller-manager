@@ -33,6 +33,30 @@ contabo: {}
 #  callTimeout: 15s        # must stay shorter than 20s
 #  checkEvery: 1h          # between two readings that only show whether login, ids and addresses are right
 
+# Opens ports in Contabo's firewall for Services of the type LoadBalancer that have the
+# annotation contabo-ccm.ezintz.github.io/open-firewall: "true", and closes them again.
+# Read "Opening ports for Services" in the README first.
+firewall:
+  enabled: false
+  # A dry run of its own: while true, it only says what it would open and close.
+  dryRun: true
+  # A Contabo login of its own, in a Secret like the one above. Not the same one: the
+  # login that stops servers needs no right to open ports, and this one none to stop.
+  credentialsSecret: ""
+  # Tells this cluster's firewall apart from others in the account. Do not change it
+  # later: the controller would no longer know its firewall and stop.
+  clusterName: ""
+  # The name of the firewall the controller makes for itself; contabo-ccm-<clusterName>
+  # when empty. Never the name of one that exists.
+  name: ""
+  # What may be opened at all. Whoever may write a Service in any namespace can open
+  # these to the internet. Empty means nothing, and closes what is open at once.
+  allow: []
+  #  - {protocol: tcp, ports: 443}
+  #  - {protocol: udp, ports: 30000-30100}
+  closeDelay: 5m      # from the last Service that asked until a port closes
+  compareEvery: 5m    # how often changes made by others are looked for and undone
+
 image:
   repository: ghcr.io/ezintz/contabo-cloud-controller-manager
   tag: ""      # the chart's appVersion when empty

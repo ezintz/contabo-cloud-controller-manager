@@ -7,9 +7,11 @@ generate:
   models: true
   client: true
 output-options:
-  # Only what looks at a server or switches it. Everything that orders, cancels,
-  # reinstalls, boots a rescue system or resets a password is left out, so that
-  # no mistake in this project can call it.
+  # Only what looks at a server or switches it, and what opens ports. Everything
+  # that orders, cancels, reinstalls, boots a rescue system or resets a password is
+  # left out, so that no mistake in this project can call it. So are taking a server
+  # off a firewall and deleting a firewall: a server on no firewall is open on every
+  # port.
   include-operation-ids:
     - retrieveInstance
     - retrieveInstancesList
@@ -17,6 +19,11 @@ output-options:
     - restart
     - stop
     - shutdown
+    - retrieveFirewallList
+    - createFirewall
+    - putFirewall
+    - patchFirewall
+    - assignInstanceFirewall
   # The generator names the answer of each call "<operation>Response" by
   # default. Contabo names its own schemas the same way, and a name could be
   # declared twice.

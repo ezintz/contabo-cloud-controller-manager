@@ -14,7 +14,8 @@ import (
 )
 
 // The operations that can be made to fail and are counted.
-var operations = []string{"login", "retrieveInstancesList", "retrieveInstance", "start", "stop", "restart", "shutdown"}
+var operations = []string{"login", "retrieveInstancesList", "retrieveInstance", "start", "stop", "restart", "shutdown",
+	"loginFirewall", "retrieveFirewallList", "createFirewall", "putFirewall", "patchFirewall", "assignInstanceFirewall"}
 
 // controls answers these requests; bodies are JSON:
 //
