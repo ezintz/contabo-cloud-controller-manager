@@ -79,6 +79,10 @@ func (s situation) withoutFence() Decision {
 			alerts = append(alerts, o.alerts(n)...)
 			continue
 		}
+		if o := s.resuming(n); o != nil {
+			reasons = append(reasons, "node "+n.Name+": "+o.reason)
+			continue
+		}
 		report, next := s.read(n, time.Time{})
 		if next != nil {
 			next.Alerts = append(alerts, next.Alerts...)
@@ -133,6 +137,9 @@ func (s situation) refusal(n Node) Refusal {
 		return RefusalOtherFence
 	}
 	if o := s.obstacle(n); o != nil {
+		return o.refusal
+	}
+	if o := s.resuming(n); o != nil {
 		return o.refusal
 	}
 	if report := s.Power[n.Name]; report.State != "" {
@@ -449,6 +456,25 @@ func (s situation) obstacle(n Node) *obstacle {
 	return nil
 }
 
+// resuming is an obstacle for a while after the cordon or pause of a lost node
+// ended: whoever ended it may have done so while the server still starts, and
+// the node was silent for long because of their work. It is no part of obstacle,
+// because it only keeps a fence from beginning and must not hold up an open one.
+func (s situation) resuming(n Node) *obstacle {
+	lifted := s.Marks[n.Name].Lifted
+	// The end of a pause that ran out is still on the Node, so a copy that has
+	// just taken over knows it as well.
+	if at := pauseEnd(n); at.After(lifted) && !at.After(s.Now) {
+		lifted = at
+	}
+	// Before the node went silent it was back, so the work was over.
+	if lifted.IsZero() || lifted.Before(n.ReadySince) || s.age(lifted) >= s.t.ResumeDelay {
+		return nil
+	}
+	return &obstacle{refusal: RefusalResumeDelay, reason: fmt.Sprintf("its cordon or pause ended %s ago, which is less than %s",
+		s.age(lifted).Round(time.Second), s.t.ResumeDelay)}
+}
+
 // standstill holds the conditions that must hold at every step until the taint
 // is set, also after the server was stopped.
 func (s situation) standstill(n Node) *obstacle {
@@ -462,8 +488,8 @@ func (s situation) standstill(n Node) *obstacle {
 		return &obstacle{reason: "it is cordoned, so a person is working on it", refusal: RefusalCordoned}
 	}
 	if until, there := n.Annotations[AnnotationPauseUntil]; there {
-		at, err := time.Parse(time.RFC3339, until)
-		if err != nil {
+		at := pauseEnd(n)
+		if at.IsZero() {
 			return &obstacle{reason: fmt.Sprintf("it is paused, but %q is not a time such as 2026-12-31T18:00:00Z", until), refusal: Refusal(AlertRecord), alert: AlertRecord}
 		}
 		if s.Now.Before(at) {

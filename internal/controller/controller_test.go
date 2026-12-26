@@ -501,6 +501,74 @@ func TestStaleCacheIsNotActedOn(t *testing.T) {
 	}
 }
 
+// The server was cordoned for longer than the usual delay and still starts when
+// the cordon goes.
+func TestLostNodeGetsTimeAfterACordon(t *testing.T) {
+	uncordon := func(n *corev1.Node) { n.Spec.Unschedulable = false }
+	cordoned := func(t *testing.T) (*play, snapshot) {
+		p := start(t)
+		p.cluster.Lose("a", p.clock().Add(-30*time.Minute))
+		before, err := liveReader{p.cluster.Interface}.read(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.cluster.Change("a", func(n *corev1.Node) { n.Spec.Unschedulable = true })
+		return p, before
+	}
+	waits := func(t *testing.T, p *play) {
+		t.Helper()
+		lifted := p.clock()
+		p.steps(4*time.Minute + 30*time.Second)
+		if p.actions() != "" || p.fake.Calls("stop") != 0 {
+			t.Fatalf("done right after the cordon went: %s", p.actions())
+		}
+		if err := testutil.CollectAndCompare(p.options.Metrics, strings.NewReader(`
+# HELP contabo_ccm_not_fenced 1 while a node has been lost for the configured delay with a pod and its volume stuck on it, and its fence does not begin, by reason. Only from the copy that leads.
+# TYPE contabo_ccm_not_fenced gauge
+contabo_ccm_not_fenced{node="a",reason="resume-delay"} 1
+`), "contabo_ccm_not_fenced"); err != nil {
+			t.Error(err)
+		}
+		p.until("NodeOutOfService a")
+		if took := p.clock().Sub(lifted); took > 7*time.Minute || p.actions() != wholeFence {
+			t.Errorf("after %s: %s", took, p.actions())
+		}
+	}
+	t.Run("without a cache", func(t *testing.T) {
+		p, _ := cordoned(t)
+		p.steps(10 * time.Minute)
+		p.cluster.Change("a", uncordon)
+		waits(t, p)
+	})
+	t.Run("with a cache that is up to date", func(t *testing.T) {
+		p, _ := cordoned(t)
+		p.c.cached = liveReader{p.cluster.Interface}
+		p.steps(10 * time.Minute)
+		p.cluster.Change("a", uncordon)
+		waits(t, p)
+	})
+	// While the cache's connection hangs, only the reading before an action shows
+	// the cordon, and the cache must not end it.
+	t.Run("with a cache from before the cordon", func(t *testing.T) {
+		p, before := cordoned(t)
+		p.c.cached = fixed(before)
+		p.steps(4 * time.Minute)
+		p.cluster.Change("a", uncordon)
+		waits(t, p)
+	})
+	t.Run("and is left alone when it is back in that time", func(t *testing.T) {
+		p, _ := cordoned(t)
+		p.steps(10 * time.Minute)
+		p.cluster.Change("a", uncordon)
+		p.steps(3 * time.Minute)
+		p.cluster.Return("a", p.clock(), true)
+		p.steps(time.Hour)
+		if p.actions() != "" || p.fake.Calls("stop") != 0 {
+			t.Errorf("done: %s", p.actions())
+		}
+	})
+}
+
 type fixed snapshot
 
 func (f fixed) read(context.Context) (snapshot, error) { return snapshot(f), nil }

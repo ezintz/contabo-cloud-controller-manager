@@ -93,6 +93,7 @@ type timing struct {
 	ReturnReady   *duration `yaml:"returnReady"`
 	TaintAlert    *duration `yaml:"taintAlert"`
 	Cooldown      *duration `yaml:"cooldown"`
+	ResumeDelay   *duration `yaml:"resumeDelay"`
 	GiveUpLeading *int      `yaml:"giveUpLeadingAfter"`
 }
 
@@ -182,6 +183,7 @@ func Parse(text []byte) (Config, error) {
 		{f.Timing.ReturnReady, &t.ReturnReady},
 		{f.Timing.TaintAlert, &t.TaintAlert},
 		{f.Timing.Cooldown, &t.Cooldown},
+		{f.Timing.ResumeDelay, &t.ResumeDelay},
 		{f.Contabo.CallTimeout, &c.Contabo.CallTimeout},
 		{f.Contabo.CheckEvery, &c.Contabo.CheckEvery},
 	} {

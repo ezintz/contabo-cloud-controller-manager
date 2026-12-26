@@ -24,6 +24,7 @@ timing: {}
 #  returnReady: 2m         # how long a returned node must be Ready
 #  taintAlert: 1h          # until a person is told that the taint still stands
 #  cooldown: 1h            # from the end of one fence to the next
+#  resumeDelay: 5m         # from the end of a cordon or pause until a node that is still silent may be switched off
 #  giveUpLeadingAfter: 5   # failed calls in a row until the other copy leads
 
 # Other addresses than these are for tests against a stand-in.

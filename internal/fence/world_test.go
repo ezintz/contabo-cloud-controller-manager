@@ -37,6 +37,7 @@ type world struct {
 
 	power map[string]fence.PowerReport
 	calls fence.Calls
+	marks fence.Marks
 
 	done   []string // every action but "nothing" and "alert", with repetitions
 	alerts map[fence.AlertKind]bool
@@ -71,7 +72,7 @@ func newWorld(t *testing.T, size int) *world {
 
 // newLeader forgets everything the controller had in memory.
 func (w *world) newLeader(on string) {
-	w.self, w.power, w.calls = on, map[string]fence.PowerReport{}, fence.Calls{}
+	w.self, w.power, w.calls, w.marks = on, map[string]fence.PowerReport{}, fence.Calls{}, fence.Marks{}
 	if w.alerts == nil {
 		w.alerts = map[fence.AlertKind]bool{}
 	}
@@ -100,7 +101,7 @@ func (w *world) change(name string, change func(*power.MemoryServer)) {
 }
 
 func (w *world) input() fence.Input {
-	in := fence.Input{Now: w.now, Self: w.self, Config: w.config, Power: maps.Clone(w.power), Calls: w.calls}
+	in := fence.Input{Now: w.now, Self: w.self, Config: w.config, Power: maps.Clone(w.power), Calls: w.calls, Marks: maps.Clone(w.marks)}
 	for _, name := range slices.Sorted(maps.Keys(w.nodes)) {
 		n := *w.nodes[name]
 		n.Annotations = maps.Clone(n.Annotations)
@@ -112,6 +113,7 @@ func (w *world) input() fence.Input {
 // step asks once and does what the answer says.
 func (w *world) step() fence.Decision {
 	w.t.Helper()
+	w.marks.Look(w.input().Nodes, w.now, true)
 	in := w.input()
 	w.inputs = append(w.inputs, in)
 	d := fence.Decide(in)
@@ -202,6 +204,13 @@ func (w *world) wantChanges(want string) {
 	w.t.Helper()
 	if got := w.changes(); got != want {
 		w.t.Fatalf("done: %q\nwant: %q\nlast: %+v", got, want, w.last)
+	}
+}
+
+func (w *world) wantLastRefusal(want fence.Refusal) {
+	w.t.Helper()
+	if got := w.last.Refused["a"]; got != want {
+		w.t.Fatalf("refused: %q, want %q; last: %+v", got, want, w.last)
 	}
 }
 

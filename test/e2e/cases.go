@@ -641,11 +641,16 @@ func (e *test) cordoned(ctx context.Context, r *result) error {
 	refused := fmt.Sprintf("\ncontabo_ccm_not_fenced{node=%q,reason=%q} 1\n", l.name, fence.RefusalCordoned)
 	r.check(strings.Contains(e.leadersMetrics(ctx), refused), "the metric behind the alert for a cordoned node is 1")
 
-	// The cordon was the only thing in the way.
+	// The cordon was the only thing in the way, but the node gets a minute more
+	// (timing.resumeDelay), in case its server still starts.
 	free := time.Now()
 	if err := e.cordon(ctx, l.server, false); err != nil {
 		return err
 	}
+	if err := pause(ctx, 45*time.Second); err != nil {
+		return err
+	}
+	e.untouched(r, "45 seconds after the cordon was gone")
 	if err := e.wholeFence(ctx, r, l, 10*time.Minute); err != nil {
 		return err
 	}

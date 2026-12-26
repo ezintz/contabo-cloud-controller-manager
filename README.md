@@ -87,7 +87,8 @@ It switches a server off only if all of this holds:
 3. At least two other nodes, and more than half of all configured nodes, are Ready.
 4. No other fence is open, nobody else has set the taint, and the last fence
    ended at least an hour ago.
-5. The node is neither cordoned nor paused.
+5. The node is neither cordoned nor paused, and if it was while it was silent, that ended at
+   least 5 minutes ago.
 6. The node is in the configured list, and Contabo reports the configured address
    for the configured server id, with status `running` or `stopped`.
 7. The controller itself does not run on that node.
@@ -111,12 +112,24 @@ where one stopped.
 Before planned work on a node, cordon it, or pause it with the annotation
 `contabo-ccm.ezintz.github.io/pause-until: "2026-12-31T18:00:00Z"`.
 
+If the node is still silent when the cordon or pause ends, it gets **5 more minutes**
+(`timing.resumeDelay`) before its server may be switched off, however long it was silent before: its server
+may still be starting. If it is Ready again in that time, nothing happens. Every
+further cordon or pause starts the 5 minutes anew. They only hold back the beginning of a fence.
+One in which the server was already stopped goes on at once when the cordon or pause ends.
+
+**These 5 minutes can be lost.** Nothing on a node says when it was uncordoned, so only the memory of the copy that
+leads has it. If another copy takes over in that time, or the leading one restarts, it does not know that there was a
+cordon, and switches the server of a node that has been silent for 10 minutes off at once. The same goes for a pause whose annotation was removed;
+one that ran out is still on the node and is known to every copy. So uncordon a node
+only once it is Ready, unless its server is meant to be switched off.
+
 A cordon somebody forgot has the same effect: if the node then really fails, the
 controller leaves it alone and its pods with volumes stay stuck. The example alert
 `ContaboLostNodeCordoned` says so once the node has been silent for 20 minutes, the
 usual delay of 10 and 10 more for work that takes longer than a restart. If the work is over or
 the node really failed, uncordon it (`kubectl uncordon <node>`), and the controller
-switches its server off. A cordoned node without such a stuck pod raises no alert, so
+switches its server off if the node is still silent 5 minutes later. A cordoned node without such a stuck pod raises no alert, so
 work on a drained node can take as long as it likes.
 
 By default it is in a **dry run**: it reads the status of a lost node's server and
@@ -289,6 +302,7 @@ All but the first use pods that leave after 30 seconds. Also tried:
   address. A node that was still lost was fenced once the cordon was gone, a second node was Ready again
   or Contabo answered properly. In a later run of the cordoned case alone, the
   metric behind the alert for a cordoned node was 1 while the node was lost and gone after the fence.
+  All of this was before a node got 5 more minutes after a cordon; the case has not run since.
 - **Contabo accepts stops and the server runs on**: four stops, an alert, no taint.
 - **The server is started again**: the taint stayed while the boot id was the old one and while
   Contabo said "stopped", and went away 15 seconds after both had changed.
@@ -387,6 +401,7 @@ unless the file is no longer valid YAML.
 | `timing.returnReady` | `2m` | how long a returned node must be Ready |
 | `timing.taintAlert` | `1h` | how long the taint may stay before a person is told |
 | `timing.cooldown` | `1h` | from the end of one fence to the next, on any node |
+| `timing.resumeDelay` | `5m` | from the end of a cordon or pause until a node that is still silent may be switched off |
 | `timing.giveUpLeadingAfter` | `5` | failed calls in a row until another copy is to lead |
 | `contabo.apiURL`, `contabo.loginURL` | Contabo's | other addresses are for a stand-in |
 | `contabo.checkEvery` | `1h` | between two readings of all servers that only show whether login, ids and addresses are right; at least `1m`. After no answer it is five minutes at most |
@@ -454,7 +469,7 @@ ServiceMonitor and [example alerts](charts/contabo-cloud-controller-manager/aler
 | `contabo_ccm_dry_run` | 1 in a dry run |
 | `contabo_ccm_fence_state{node,state}` | 1 for the state the node's fence is in: `none`, `opened`, `stopping`, `stopped-seen`, `out-of-service` or `damaged` |
 | `contabo_ccm_alert{reason,node}` | 1 while a person is needed, and for two minutes after: `config`, `record`, `power-backend`, `power-status`, `not-stopping`, `held`, `cooldown`, `return`, `taint-stays` |
-| `contabo_ccm_not_fenced{node,reason}` | 1 while a node has been silent for `timing.delay`, a pod with a volume is stuck on it, and its fence does not begin: `cordoned`, `paused`, `too-few-ready`, `not-configured`, `own-node` (the leading copy runs on it), `foreign-taint` (somebody else has taken a node out of service), `other-fence` (another node's comes first), `dry-run`, or a reason of `contabo_ccm_alert`. The series is absent otherwise |
+| `contabo_ccm_not_fenced{node,reason}` | 1 while a node has been silent for `timing.delay`, a pod with a volume is stuck on it, and its fence does not begin: `cordoned`, `paused`, `too-few-ready`, `not-configured`, `own-node` (the leading copy runs on it), `foreign-taint` (somebody else has taken a node out of service), `other-fence` (another node's comes first), `resume-delay` (its cordon or pause ended less than `timing.resumeDelay` ago), `dry-run`, or a reason of `contabo_ccm_alert`. The series is absent otherwise |
 | `contabo_ccm_server_check{node,result}` | 1 for what the last regular reading of the node's server showed: `ok`, `refused` (the login or its rights), `not-found` (the id), `wrong-server` (the address), `unclear` (a status in which it would not be touched) or `no-answer`. From both copies |
 | `contabo_ccm_actions_total{action,result}` | steps of a fence; result `done`, `failed`, `conflict` or `write-failed` |
 | `contabo_ccm_contabo_calls_total{call,result}` | readings (`status`) by answer, and stops by `accepted` or `failed` |

@@ -59,14 +59,15 @@ type Options struct {
 	Now func() time.Time // time.Now when nil
 }
 
-// Controller must be made anew whenever its copy becomes leader: the readings
-// and failures it remembers say nothing after another copy has led.
+// Controller must be made anew whenever its copy becomes leader: the readings,
+// failures and marks it remembers say nothing after another copy has led.
 type Controller struct {
 	Options
 	cached reader // where a step looks first; the API server when nil
 
 	reports map[string]fence.PowerReport
 	calls   fence.Calls
+	marks   fence.Marks
 	gaveUp  bool
 
 	said     map[string]time.Time
@@ -78,7 +79,7 @@ func New(o Options) *Controller {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	c := &Controller{Options: o, reports: map[string]fence.PowerReport{}, said: map[string]time.Time{}, unlisted: map[string]bool{}}
+	c := &Controller{Options: o, reports: map[string]fence.PowerReport{}, marks: fence.Marks{}, said: map[string]time.Time{}, unlisted: map[string]bool{}}
 	c.lastStep.Store(o.Now().UnixNano())
 	o.Metrics.lead(o.Config)
 	return c
@@ -145,15 +146,15 @@ func (c *Controller) step(ctx context.Context) (time.Duration, error) {
 	if c.cached != nil {
 		first = c.cached
 	}
-	seen, d, err := c.decide(ctx, first)
+	seen, d, gone, err := c.decide(ctx, first, c.cached == nil)
 	if err != nil {
 		return 0, err
 	}
 	// The cache can be behind, also for minutes when its connection hangs. What
 	// changes something is therefore decided once more on what the API server
-	// says now.
-	if c.cached != nil && changes(d) {
-		if seen, d, err = c.decide(ctx, live); err != nil {
+	// says now. So is the end of a cordon or pause, from which a wait is counted.
+	if c.cached != nil && (changes(d) || gone) {
+		if seen, d, _, err = c.decide(ctx, live, true); err != nil {
 			return 0, err
 		}
 	}
@@ -177,16 +178,17 @@ func (c *Controller) step(ctx context.Context) (time.Duration, error) {
 	return min(d.Again, afterAction), nil
 }
 
-func (c *Controller) decide(ctx context.Context, from reader) (snapshot, fence.Decision, error) {
+func (c *Controller) decide(ctx context.Context, from reader, live bool) (seen snapshot, d fence.Decision, gone bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
-	seen, err := from.read(ctx)
-	if err != nil {
-		return snapshot{}, fence.Decision{}, fmt.Errorf("reading the cluster: %w", err)
+	if seen, err = from.read(ctx); err != nil {
+		return snapshot{}, fence.Decision{}, false, fmt.Errorf("reading the cluster: %w", err)
 	}
+	now, nodes := c.Now(), seen.fenceNodes()
+	gone = c.marks.Look(nodes, now, live)
 	return seen, fence.Decide(fence.Input{
-		Now: c.Now(), Self: c.Self, Config: c.Config, Nodes: seen.fenceNodes(), Power: c.reports, Calls: c.calls,
-	}), nil
+		Now: now, Self: c.Self, Config: c.Config, Nodes: nodes, Power: c.reports, Calls: c.calls, Marks: c.marks,
+	}), gone, nil
 }
 
 func changes(d fence.Decision) bool {

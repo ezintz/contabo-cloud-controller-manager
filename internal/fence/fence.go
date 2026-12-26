@@ -88,6 +88,7 @@ type Timing struct {
 	ReturnReady   time.Duration // how long a returned node must be Ready, 2 minutes
 	TaintAlert    time.Duration // how long a taint may stay before a person is told, 1 hour
 	Cooldown      time.Duration // from the end of a fence to the next one anywhere, 1 hour
+	ResumeDelay   time.Duration // from the end of a cordon or pause until a node that is still lost may be fenced, 5 minutes
 	GiveUpLeading int           // failed calls in a row until another copy is to try, 5
 }
 
@@ -115,6 +116,7 @@ func (t Timing) withDefaults() Timing {
 		{&t.ReturnReady, 2 * time.Minute},
 		{&t.TaintAlert, time.Hour},
 		{&t.Cooldown, time.Hour},
+		{&t.ResumeDelay, 5 * time.Minute},
 	} {
 		if *f.value == 0 {
 			*f.value = f.def
@@ -150,7 +152,7 @@ func (c Config) Validate() error {
 		byID[server.InstanceID], byAddress[address] = name, name
 	}
 	t := c.Timing.withDefaults()
-	for _, d := range []time.Duration{t.Delay, t.ConfirmGap, t.RepeatStop, t.StopAlert, t.ReturnReady, t.TaintAlert, t.Cooldown, time.Duration(t.GiveUpLeading)} {
+	for _, d := range []time.Duration{t.Delay, t.ConfirmGap, t.RepeatStop, t.StopAlert, t.ReturnReady, t.TaintAlert, t.Cooldown, t.ResumeDelay, time.Duration(t.GiveUpLeading)} {
 		if d < 0 {
 			return fmt.Errorf("a wait is negative")
 		}
@@ -215,6 +217,47 @@ func (c Calls) pause() time.Duration {
 	return min(d, longestBackoff)
 }
 
+// Mark is what a copy of the controller remembers about the cordon or pause of a
+// node.
+type Mark struct {
+	On     bool      // there at the last look
+	Lifted time.Time // when it was first found gone
+}
+
+// Marks has the marks by node. Nothing on a Node says when it was uncordoned, so
+// that is known only to a copy that saw the cordon. It lives in memory only: a
+// copy that takes over knows of no mark that ended before.
+type Marks map[string]Mark
+
+// Look has to be called with every reading of the nodes, before the decision
+// that is made from it. A reading that may be out of date can show a mark, but
+// not that one has ended: then gone is true, and the nodes have to be read live.
+func (m Marks) Look(nodes []Node, now time.Time, live bool) (gone bool) {
+	for _, n := range nodes {
+		_, there := n.Annotations[AnnotationPauseUntil]
+		if end := pauseEnd(n); n.Cordoned || there && (end.IsZero() || now.Before(end)) {
+			m[n.Name] = Mark{On: true}
+			continue
+		}
+		if m[n.Name].On {
+			gone = true
+			if live {
+				m[n.Name] = Mark{Lifted: now}
+			}
+		}
+	}
+	return gone
+}
+
+// pauseEnd is zero without a pause and for one that cannot be read.
+func pauseEnd(n Node) time.Time {
+	at, err := time.Parse(time.RFC3339, n.Annotations[AnnotationPauseUntil])
+	if err != nil {
+		return time.Time{}
+	}
+	return at
+}
+
 type Input struct {
 	Now    time.Time
 	Self   string // the node this copy of the controller runs on
@@ -224,6 +267,7 @@ type Input struct {
 	// Power is the latest reading per node by this copy of the controller.
 	Power map[string]PowerReport
 	Calls Calls
+	Marks Marks
 }
 
 type Action string
@@ -282,7 +326,8 @@ const (
 	RefusalPaused        Refusal = "paused"
 	RefusalForeignTaint  Refusal = "foreign-taint" // somebody else has taken a node out of service
 	RefusalTooFewReady   Refusal = "too-few-ready"
-	RefusalOtherFence    Refusal = "other-fence" // one fence at a time
+	RefusalOtherFence    Refusal = "other-fence"  // one fence at a time
+	RefusalResumeDelay   Refusal = "resume-delay" // its cordon or pause ended a short while ago
 )
 
 // Decision is the next step.

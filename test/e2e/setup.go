@@ -53,6 +53,7 @@ const timing = `  delay: 1m
   stopAlert: 1m
   returnReady: 30s
   cooldown: 10s
+  resumeDelay: 1m
   giveUpLeadingAfter: 3
 `
 

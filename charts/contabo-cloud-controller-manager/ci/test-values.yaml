@@ -5,7 +5,7 @@ nodes:
   - {name: a, instanceId: 203456781, address: 192.0.2.1}
   - {name: b, instanceId: 203456782, address: 192.0.2.2}
   - {name: c, instanceId: 203456783, address: "2001:db8::3"}
-timing: {delay: 11m}
+timing: {delay: 11m, resumeDelay: 6m}
 contabo: {callTimeout: 14s, checkEvery: 2h}
 firewall:
   enabled: true

@@ -33,18 +33,20 @@ groups:
           summary: Node {{ $labels.node }} does not answer and is left alone because it is cordoned
           description: >-
             Pods with volumes are stuck on it. The controller takes a cordon for planned work and does not switch the server off.
-            If the work is over or the node really failed, uncordon it (kubectl uncordon {{ $labels.node }}): if it still does not answer,
-            the controller then switches its server off and its pods move. If the work goes on, silence this alert.
+            If the work is over or the node really failed, uncordon it (kubectl uncordon {{ $labels.node }}): if it still does not answer
+            5 minutes later (timing.resumeDelay), the controller switches its server off and its pods move. If the work goes on, silence this alert.
       - alert: ContaboLostNodeNotFenced
         # The other reasons have alerts of their own: those that are also a reason
-        # of contabo_ccm_alert, and the dry run.
+        # of contabo_ccm_alert, and the dry run. resume-delay, the wait after a cordon
+        # or pause, ends by itself, and the server is then switched off.
         expr: max by (node, reason) (contabo_ccm_not_fenced{reason=~"paused|too-few-ready|not-configured|own-node|foreign-taint|other-fence"}) == 1
         for: 10m
         labels: {severity: critical}
         annotations:
           summary: "Node {{ $labels.node }} does not answer and its server is not switched off ({{ $labels.reason }})"
           description: >-
-            Pods with volumes are stuck on it. paused: remove the annotation contabo-ccm.ezintz.github.io/pause-until if the work is over.
+            Pods with volumes are stuck on it. paused: remove the annotation contabo-ccm.ezintz.github.io/pause-until if the work is over;
+            a node that still does not answer 5 minutes later is switched off.
             too-few-ready: bring other nodes back first. not-configured: the node is missing from the controller's list of nodes.
             own-node: the leading copy runs on this node and should have handed over; delete its pod.
             foreign-taint: somebody else has set the taint node.kubernetes.io/out-of-service on a node; remove it once that node is back.

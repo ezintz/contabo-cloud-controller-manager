@@ -108,7 +108,7 @@ func TestChartConfigurationIsUsable(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !c.Fence.Enforce || len(c.Fence.Servers) != 3 || c.Fence.Servers["a"].InstanceID != firstID ||
-		c.Fence.Timing.Delay != 11*time.Minute || c.Contabo.CallTimeout != 14*time.Second || c.Contabo.CheckEvery != 2*time.Hour {
+		c.Fence.Timing.Delay != 11*time.Minute || c.Fence.Timing.ResumeDelay != 6*time.Minute || c.Contabo.CallTimeout != 14*time.Second || c.Contabo.CheckEvery != 2*time.Hour {
 		t.Errorf("got %+v", c)
 	}
 	if f := c.Firewall; f == nil || !f.Enforce || f.Cluster != "test" || len(f.Allow) != 2 || f.CloseDelay != 7*time.Minute || f.CompareEvery != 5*time.Minute {

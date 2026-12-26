@@ -30,7 +30,9 @@ situation is unclear, the code does nothing and tells a person.
 ## Rules for the decision
 
 - The same input gives the same decision. What has to be remembered is an annotation
-  on the Node, because the next step may be taken by another copy.
+  on the Node, because the next step may be taken by another copy. The one exception is
+  when a cordon or a pause was taken away (`fence.Marks`): Kubernetes does not record that, and a
+  copy that takes over in the minutes after does not know it. This was accepted and is in README.md.
 - A decision's annotations are written before its action, and the action is not done
   when that write fails.
 - The taint is set only after two readings of `stopped` that began after the last

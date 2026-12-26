@@ -35,7 +35,7 @@ func TestDefaults(t *testing.T) {
 func TestEveryValueIsRead(t *testing.T) {
 	c, err := config.Parse([]byte(three + `
 dryRun: false
-timing: {delay: 11m, confirmGap: 12s, repeatStop: 13s, stopAlert: 14m, returnReady: 15m, taintAlert: 16h, cooldown: 17h, giveUpLeadingAfter: 18}
+timing: {delay: 11m, confirmGap: 12s, repeatStop: 13s, stopAlert: 14m, returnReady: 15m, taintAlert: 16h, cooldown: 17h, resumeDelay: 21m, giveUpLeadingAfter: 18}
 contabo: {apiURL: "https://api.example", loginURL: "https://login.example/token", callTimeout: 19s, checkEvery: 20h}
 `))
 	if err != nil {
@@ -44,7 +44,7 @@ contabo: {apiURL: "https://api.example", loginURL: "https://login.example/token"
 	w := c.Fence.Timing
 	if !c.Fence.Enforce || w.Delay != 11*time.Minute || w.ConfirmGap != 12*time.Second || w.RepeatStop != 13*time.Second ||
 		w.StopAlert != 14*time.Minute || w.ReturnReady != 15*time.Minute || w.TaintAlert != 16*time.Hour ||
-		w.Cooldown != 17*time.Hour || w.GiveUpLeading != 18 {
+		w.Cooldown != 17*time.Hour || w.ResumeDelay != 21*time.Minute || w.GiveUpLeading != 18 {
 		t.Errorf("timing: %+v", w)
 	}
 	if c.Contabo != (config.Contabo{APIURL: "https://api.example", LoginURL: "https://login.example/token", CallTimeout: 19 * time.Second, CheckEvery: 20 * time.Hour}) {

@@ -488,15 +488,210 @@ func TestRefusedWhileAnotherFenceIsOpen(t *testing.T) {
 	}
 }
 
-func TestPauseExpired(t *testing.T) {
-	w := newWorld(t, 3)
-	until := w.now.Add(30 * time.Minute)
-	w.nodes["a"].Annotations[pauseUntil] = until.Format(time.RFC3339)
-	w.lose("a")
-	w.runUntil(fence.ActionStop)
-	if w.now.Before(until) || w.now.After(until.Add(time.Minute)) {
-		t.Errorf("stopped %s after the end of the pause", w.now.Sub(until))
+func pausedUntil(at time.Time) func(*world) {
+	return func(w *world) { w.nodes["a"].Annotations[pauseUntil] = at.Format(time.RFC3339) }
+}
+
+// Whoever takes the mark away early, while the server still starts, must not
+// see it switched off for the time it was silent under the mark.
+func TestLostNodeGetsTimeAfterAMark(t *testing.T) {
+	cordon := func(w *world) { w.nodes["a"].Cordoned = true }
+	uncordon := func(w *world) { w.nodes["a"].Cordoned = false }
+	resume := func(w *world) { delete(w.nodes["a"].Annotations, pauseUntil) }
+	for name, play := range map[string]func(w *world){
+		"cordon": func(w *world) {
+			cordon(w)
+			w.lose("a")
+			w.run(30 * time.Minute)
+			uncordon(w)
+		},
+		"cordoned when it was already lost": func(w *world) {
+			w.lose("a")
+			w.run(9 * time.Minute)
+			cordon(w)
+			w.run(30 * time.Minute)
+			uncordon(w)
+		},
+		"pause taken away": func(w *world) {
+			pausedUntil(w.now.Add(3 * time.Hour))(w)
+			w.lose("a")
+			w.run(30 * time.Minute)
+			resume(w)
+		},
+		"pause set to a time long ago": func(w *world) {
+			pausedUntil(w.now.Add(3 * time.Hour))(w)
+			w.lose("a")
+			w.run(30 * time.Minute)
+			pausedUntil(w.now.Add(-24 * time.Hour))(w)
+		},
+		"pause that cannot be read, taken away": func(w *world) {
+			w.nodes["a"].Annotations[pauseUntil] = "tomorrow"
+			w.lose("a")
+			w.run(30 * time.Minute)
+			resume(w)
+		},
+		// Nothing about the Node changes at that moment.
+		"pause runs out": func(w *world) {
+			pausedUntil(w.now.Add(30 * time.Minute))(w)
+			w.lose("a")
+			w.run(30 * time.Minute)
+		},
+		"pause runs out and another copy leads": func(w *world) {
+			pausedUntil(w.now.Add(30 * time.Minute))(w)
+			w.lose("a")
+			w.run(30 * time.Minute)
+			w.newLeader("c")
+		},
+		"both, and the cordon goes last": func(w *world) {
+			cordon(w)
+			pausedUntil(w.now.Add(30 * time.Minute))(w)
+			w.lose("a")
+			w.run(40 * time.Minute)
+			uncordon(w)
+		},
+		"both, and the pause goes last": func(w *world) {
+			cordon(w)
+			pausedUntil(w.now.Add(40 * time.Minute))(w)
+			w.lose("a")
+			w.run(30 * time.Minute)
+			uncordon(w)
+			w.run(10 * time.Minute)
+		},
+		"again and again": func(w *world) {
+			w.lose("a")
+			w.run(9 * time.Minute)
+			for range 5 {
+				cordon(w)
+				w.run(time.Minute)
+				uncordon(w)
+				w.run(4 * time.Minute)
+			}
+			cordon(w)
+			w.run(time.Minute)
+			uncordon(w)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t, 3)
+			play(w)
+			lifted := w.now
+			w.run(4*time.Minute + 50*time.Second)
+			w.wantChanges("")
+			w.wantLastRefusal(fence.RefusalResumeDelay)
+			if !strings.Contains(w.last.Reason, "cordon or pause ended") {
+				t.Errorf("reason: %s", w.last.Reason)
+			}
+			w.runUntil(fence.ActionStop)
+			if after := w.now.Sub(lifted); after < 5*time.Minute || after > 6*time.Minute {
+				t.Errorf("stopped %s after the mark was gone", after)
+			}
+			w.runUntil(fence.ActionTaint)
+			w.wantChanges(wholeFence)
+		})
 	}
+	t.Run("and nothing happens when it comes back in that time", func(t *testing.T) {
+		w := newWorld(t, 3)
+		cordon(w)
+		w.lose("a")
+		w.run(30 * time.Minute)
+		uncordon(w)
+		w.run(4 * time.Minute)
+		w.startServer("a")
+		w.run(time.Hour)
+		w.wantChanges("")
+		w.wantAlerts()
+	})
+	t.Run("as long as configured", func(t *testing.T) {
+		w := newWorld(t, 3)
+		w.config.Timing.ResumeDelay = 20 * time.Minute
+		cordon(w)
+		w.lose("a")
+		w.run(30 * time.Minute)
+		uncordon(w)
+		w.run(19 * time.Minute)
+		w.wantChanges("")
+		w.runUntil(fence.ActionTaint)
+	})
+}
+
+// The mark belonged to work that was over: the node was back before it was lost
+// again.
+func TestMarkLiftedWhileTheNodeWasThere(t *testing.T) {
+	for name, play := range map[string]func(w *world){
+		"cordon": func(w *world) {
+			w.nodes["a"].Cordoned = true
+			w.run(10 * time.Minute)
+			w.nodes["a"].Cordoned = false
+		},
+		"pause that ran out": func(w *world) {
+			pausedUntil(w.now.Add(10 * time.Minute))(w)
+			w.run(10 * time.Minute)
+		},
+		"lifted while it was lost, and it came back": func(w *world) {
+			w.nodes["a"].Cordoned = true
+			w.lose("a")
+			w.run(10 * time.Minute)
+			w.nodes["a"].Cordoned = false
+			w.run(10 * time.Second)
+			w.startServer("a")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t, 3)
+			w.config.Timing.Delay = time.Minute // shorter than the wait that must not apply
+			play(w)
+			w.run(30 * time.Second)
+			w.lose("a")
+			lost := w.now
+			w.runUntil(fence.ActionStop)
+			if after := w.now.Sub(lost); after < time.Minute || after > 90*time.Second {
+				t.Errorf("stopped after %s", after)
+			}
+		})
+	}
+}
+
+// Only the beginning of a fence waits. After a stop the server may be off, and
+// every further minute only keeps its pods from moving.
+func TestMarkDuringAFenceDoesNotDelayItAfterwards(t *testing.T) {
+	for name, mark := range map[string]struct{ set, lift func(w *world) }{
+		"cordon": {func(w *world) { w.nodes["a"].Cordoned = true }, func(w *world) { w.nodes["a"].Cordoned = false }},
+		"pause":  {func(w *world) { pausedUntil(w.now.Add(time.Hour))(w) }, func(w *world) { delete(w.nodes["a"].Annotations, pauseUntil) }},
+	} {
+		for _, deaf := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, the first stop fails: %t", name, deaf), func(t *testing.T) {
+				w := newWorld(t, 3)
+				w.change("a", func(s *power.MemoryServer) { s.Deaf = deaf })
+				w.lose("a")
+				w.runUntil(fence.ActionStop)
+				mark.set(w)
+				w.run(10 * time.Minute)
+				w.wantChanges("record intent a, stop a")
+				w.change("a", func(s *power.MemoryServer) { s.Deaf = false })
+				mark.lift(w)
+				lifted := w.now
+				w.runUntil(fence.ActionTaint)
+				if after := w.now.Sub(lifted); after > 90*time.Second {
+					t.Errorf("the taint came %s after the mark was gone", after)
+				}
+			})
+		}
+	}
+}
+
+// What a copy remembers about marks ends with its leadership. The next one does
+// not know of a cordon that is already gone; README.md says so.
+func TestNextCopyDoesNotKnowOfACordon(t *testing.T) {
+	w := newWorld(t, 3)
+	w.nodes["a"].Cordoned = true
+	w.lose("a")
+	w.run(30 * time.Minute)
+	w.nodes["a"].Cordoned = false
+	w.run(time.Minute)
+	w.wantChanges("")
+	w.newLeader("c")
+	w.run(time.Minute)
+	w.wantChanges(wholeFence)
 }
 
 func TestPauseThatCannotBeRead(t *testing.T) {
@@ -916,7 +1111,8 @@ func TestNeverUnsafeUnderRandomFaults(t *testing.T) {
 		random := rand.New(rand.NewPCG(seed, 1))
 		size := 3 + 2*random.IntN(2)
 		w := newWorld(t, size)
-		boots := map[string]string{} // boot id when the fence began
+		boots := map[string]string{}     // boot id when the fence began
+		lifted := map[string]time.Time{} // when a lost node's cordon went, as this copy saw it
 		var names []string
 		for i := range size {
 			names = append(names, string(rune('a'+i)))
@@ -938,8 +1134,12 @@ func TestNeverUnsafeUnderRandomFaults(t *testing.T) {
 				}
 			case event == 6:
 				n.Cordoned = !n.Cordoned
+				if !n.Cordoned && n.Ready == fence.ReadyUnknown {
+					lifted[name] = w.now
+				}
 			case event == 7:
 				w.newLeader(name)
+				clear(lifted)
 			case event == 8:
 				w.readOnly = !w.readOnly
 			case event == 9:
@@ -974,6 +1174,9 @@ func TestNeverUnsafeUnderRandomFaults(t *testing.T) {
 			switch d.Action {
 			case fence.ActionRecordIntent:
 				boots[d.Node] = node.BootID
+				if at := lifted[d.Node]; !at.Before(node.ReadySince) && before.Now.Sub(at) < 5*time.Minute {
+					t.Fatalf("seed %d: fence of %s opened %s after its cordon went", seed, d.Node, before.Now.Sub(at))
+				}
 			case fence.ActionTaint:
 				taints++
 				if state != fence.PowerStopped && node.BootID == boots[d.Node] {
