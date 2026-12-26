@@ -694,6 +694,16 @@ func TestNextCopyDoesNotKnowOfACordon(t *testing.T) {
 	w.wantChanges(wholeFence)
 }
 
+// The first moment Go knows is a time like any other, and long over.
+func TestPauseUntilTheYearOne(t *testing.T) {
+	w := newWorld(t, 3)
+	w.nodes["a"].Annotations[pauseUntil] = "0001-01-01T00:00:00Z"
+	w.lose("a")
+	w.run(12 * time.Minute)
+	w.wantChanges(wholeFence)
+	w.wantAlerts()
+}
+
 func TestPauseThatCannotBeRead(t *testing.T) {
 	w := newWorld(t, 3)
 	w.nodes["a"].Annotations[pauseUntil] = "tomorrow"

@@ -464,8 +464,8 @@ func (s situation) resuming(n Node) *obstacle {
 	lifted := s.Marks[n.Name].Lifted
 	// The end of a pause that ran out is still on the Node, so a copy that has
 	// just taken over knows it as well.
-	if at := pauseEnd(n); at.After(lifted) && !at.After(s.Now) {
-		lifted = at
+	if end, there, err := pause(n); there && err == nil && end.After(lifted) && !end.After(s.Now) {
+		lifted = end
 	}
 	// Before the node went silent it was back, so the work was over.
 	if lifted.IsZero() || lifted.Before(n.ReadySince) || s.age(lifted) >= s.t.ResumeDelay {
@@ -487,13 +487,12 @@ func (s situation) standstill(n Node) *obstacle {
 	if n.Cordoned {
 		return &obstacle{reason: "it is cordoned, so a person is working on it", refusal: RefusalCordoned}
 	}
-	if until, there := n.Annotations[AnnotationPauseUntil]; there {
-		at := pauseEnd(n)
-		if at.IsZero() {
-			return &obstacle{reason: fmt.Sprintf("it is paused, but %q is not a time such as 2026-12-31T18:00:00Z", until), refusal: Refusal(AlertRecord), alert: AlertRecord}
+	if end, there, err := pause(n); there {
+		if err != nil {
+			return &obstacle{reason: fmt.Sprintf("it is paused, but %q is not a time such as 2026-12-31T18:00:00Z", n.Annotations[AnnotationPauseUntil]), refusal: Refusal(AlertRecord), alert: AlertRecord}
 		}
-		if s.Now.Before(at) {
-			return &obstacle{reason: "it is paused until " + at.Format(time.RFC3339), refusal: RefusalPaused}
+		if s.Now.Before(end) {
+			return &obstacle{reason: "it is paused until " + end.Format(time.RFC3339), refusal: RefusalPaused}
 		}
 	}
 	for _, other := range s.Nodes {

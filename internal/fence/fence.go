@@ -234,8 +234,7 @@ type Marks map[string]Mark
 // not that one has ended: then gone is true, and the nodes have to be read live.
 func (m Marks) Look(nodes []Node, now time.Time, live bool) (gone bool) {
 	for _, n := range nodes {
-		_, there := n.Annotations[AnnotationPauseUntil]
-		if end := pauseEnd(n); n.Cordoned || there && (end.IsZero() || now.Before(end)) {
+		if end, there, err := pause(n); n.Cordoned || there && (err != nil || now.Before(end)) {
 			m[n.Name] = Mark{On: true}
 			continue
 		}
@@ -249,13 +248,14 @@ func (m Marks) Look(nodes []Node, now time.Time, live bool) (gone bool) {
 	return gone
 }
 
-// pauseEnd is zero without a pause and for one that cannot be read.
-func pauseEnd(n Node) time.Time {
-	at, err := time.Parse(time.RFC3339, n.Annotations[AnnotationPauseUntil])
-	if err != nil {
-		return time.Time{}
+// pause is until when a person has paused the node, also if that is over.
+func pause(n Node) (end time.Time, there bool, err error) {
+	text, there := n.Annotations[AnnotationPauseUntil]
+	if !there {
+		return time.Time{}, false, nil
 	}
-	return at
+	end, err = time.Parse(time.RFC3339, text)
+	return end, true, err
 }
 
 type Input struct {
