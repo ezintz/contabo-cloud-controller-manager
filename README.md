@@ -8,12 +8,11 @@ node is out of service, so that pods with volumes start on another node.
 It can also [open ports in Contabo's firewall](#opening-ports-for-services) for Services that
 ask for it. That part is separate, off by default, and has a login of its own.
 
-> **An early release, not tried on a real server yet.** The program, its image and
-> its chart pass their tests. In a local Kubernetes whose three nodes are containers, lost
-> nodes were switched off and their pods with volumes moved
-> ([what was tried](#what-was-tried-in-a-real-kubernetes)). **Contabo was a stand-in in
-> every test. Against its real API only reading the firewalls was tried
-> ([how](#what-is-known-about-contabos-firewall)); no real server was stopped, and nothing was changed there.**
+> **An early release, tried on a real server once.** In a test at Contabo it cut the power of a server, and
+> a program with a volume went on on another ([what was seen](#what-was-tried-on-a-real-server)). **A real hardware failure
+> has not been tried, nor has the part for the firewall changed a real firewall.** Everything else was tested with a stand-in
+> for Contabo, also in a local Kubernetes whose three nodes are containers
+> ([what was tried](#what-was-tried-in-a-real-kubernetes)).
 > Start with the dry run, which is the default.
 
 ## Why a lost node needs this
@@ -63,7 +62,7 @@ after Contabo has reported it as stopped, twice.
 | --- | --- |
 | Client for Contabo's API: login, reading and listing servers, start, stop, restart, shutdown | written, tested against the stand-in |
 | Stand-in for Contabo's API, with slow, wrong and failing answers | written |
-| Reading a server's status and stopping it, without ever taking a doubtful answer for "stopped" | written, tested against the stand-in |
+| Reading a server's status and stopping it, without ever taking a doubtful answer for "stopped" | written, tested against the stand-in; stopped one real server, once |
 | The decision when a node is fenced and when it is taken back | written, tested in a simulated cluster |
 | Watching nodes, writing annotations and taints, events, metrics | written, tested in a local Kubernetes that then moved the pods |
 | Program with two copies, of which one leads | written, tested by killing the leader in the middle of a fence |
@@ -73,8 +72,8 @@ after Contabo has reported it as stopped, twice.
 | Release | image and chart in GitHub's registry, signed with cosign; the image also goes to Docker Hub from the first release after 0.1.0 |
 | Load balancers and node addresses, as other cloud controller managers have | missing |
 
-Not known, because it needs the real API: how long after a stop Contabo reports a
-server as `stopped`, whether its virtual machine has really ended by then, and
+Known from one stop of one real server only: Contabo reported it as `stopped` within about a minute.
+Not known: whether the virtual machine has always really ended by then, and
 what a server that hangs or is cut off is reported as (probably `running`).
 
 ## What it does with a lost node
@@ -275,6 +274,18 @@ two seconds after a burst of 20, not counting logins and one repetition of a fai
 - If somebody takes a server off your own firewall between the controller's reading and its assignment, a moment later, the server
   ends up on the controller's firewall alone. That is reported and not repaired.
 
+## What was tried on a real server
+
+Once, with version 0.1.0 and with the default times:
+
+- The kubelet of a node was frozen. 10 minutes after Kubernetes missed the node, the controller cut the
+  server's power through Contabo's API.
+- It read `stopped` twice and set the taint about a minute later.
+- A program with a volume on replicated storage wrote again on another node about a minute after the power was cut. No data was broken.
+- After a person had started the server, the taint went away within minutes.
+
+**Not tried**: a real hardware failure, and the part for the firewall changing a real firewall.
+
 ## What was tried in a real Kubernetes
 
 `make e2e` starts Kubernetes 1.37 with three control plane nodes in local containers,
@@ -322,14 +333,14 @@ in the events of the wrong one. The check was corrected. The program had done th
 Kubernetes reports a node as lost after 43 to 54 seconds, or about 70 when its own controller
 manager led on that node. From the intent to the taint it took 22 to 41 seconds, and from there
 to the first new write 2 to 28. With the usual ten minutes of delay this adds up to about twelve
-minutes, which nobody has measured.
+minutes.
 
-Not shown by that, and open until it is tried on real servers:
+Not shown by that. The [one test on a real server](#what-was-tried-on-a-real-server) showed some of it, once:
 
-- everything about Contabo itself: how long a stop takes, whether "stopped" means that the
+- everything about Contabo itself: how long a stop takes (there about a minute at most), whether "stopped" always means that the
   virtual machine has ended, what a server that hangs is reported as, and whether the small
   role described above is enough and is enforced.
-- Real storage. The test's volumes are a directory all nodes share, with a small
+- real storage. One kind worked there; no other was tried. The test's volumes are a directory all nodes share, with a small
   driver that attaches it to one node at a time. A real one takes its own time to
   attach, may refuse while it believes the lost node still uses the volume, and needs its own
   controller to be running on a node that is left.
@@ -337,8 +348,9 @@ Not shown by that, and open until it is tried on real servers:
   makes of a disk that lost its last writes is not tested.
 - a new boot id. All containers share one kernel, so a node that is started again reports the
   old one, and the taint rightly stayed. The test then gives the node an id of its own at every start.
-  That a rebooted server reports a new one is how Linux works, but was not seen here.
-- the usual ten minutes. The test uses the shortest delay the program takes, one minute.
+  The real server reported a new one, or its taint would have stayed.
+- the usual ten minutes. The test uses the shortest delay the program takes, one minute; the real server was
+  switched off after ten.
 
 ## Install
 

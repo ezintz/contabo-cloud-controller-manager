@@ -6,8 +6,9 @@ A cloud controller manager for Contabo. Its main job is to cut the power of a lo
 and then set the taint `node.kubernetes.io/out-of-service`, so that pods with volumes can move. A second, separate
 part opens ports in Contabo's firewall for Services that ask. Program,
 image and chart exist and are tested against a stand-in for Contabo, also in a local Kubernetes that loses
-nodes (`test/e2e`). No real server has been tried; of Contabo's real API
-only listing the firewalls was.
+nodes (`test/e2e`). The program switches off real servers, and did so in
+a test, so a mistake here cuts real power. A real hardware failure was not
+tried, and of the firewall part only listing the real firewalls was.
 
 The rules for the code are in CONTRIBUTING.md, loaded here:
 
