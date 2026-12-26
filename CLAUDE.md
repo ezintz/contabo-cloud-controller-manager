@@ -15,10 +15,11 @@ The rules for the code are in CONTRIBUTING.md, loaded here:
 
 ## Commands
 
-Needs Go, helm and golangci-lint.
+Needs Go, helm (`make test` too: it renders the chart for its rights) and golangci-lint; `make image` needs Docker,
+`make e2e` Docker and kubectl.
 
     make test          # downloads a Kubernetes API server into build/ once
-    make e2e           # a cluster in containers; takes two hours, ARGS="-cases cut-off" for one case
+    make e2e           # a cluster in containers; takes two hours, ARGS="-cases cut-off" for one case; -keep leaves the cluster
     make lint
     make chart         # lint, render and check the chart against the schemas
     make image
@@ -30,7 +31,9 @@ CI fails when `api.gen.go` differs from what `make generate` writes. Never edit 
 `api/contabo-v1.yaml`, which is Contabo's description as published; `make update-api` replaces it.
 
 **Never call Contabo's real API to try something out.** A stop cuts a real server's power, and a server on the
-wrong firewall loses its ports or opens all of them.
+wrong firewall loses its ports or opens all of them. Use the stand-in:
+`go run ./internal/tools/fakecontabo -server 101=192.0.2.1`; `control.go` beside it lists the requests that change
+its answers.
 
 ## How the pieces depend on each other
 
@@ -52,6 +55,8 @@ The framework ends the process when leadership is lost, and that is also the onl
 copy often won the lease back from itself, so `internal/app/standaside.go` makes it wait first.
 
 `k8s.io/*` stays at the minor version `sigs.k8s.io/controller-runtime` was built for, which only tests use.
+Raising it also means raising the versions in the Makefile and `kindNodeImage` in `test/e2e/setup.go`; nothing
+checks that they agree.
 
 In `internal/fakeapi`, handlers run while `Server.mu` is held and must not call the exported methods, which take
 the same lock. Its servers change status by the clock given in `Options.Now`, which tests move by hand.
