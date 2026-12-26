@@ -568,6 +568,8 @@ Pushing a tag such as `v0.1.0` starts `.github/workflows/release.yml`. Each step
 4. The chart goes into `ghcr.io/ezintz/charts`, signed in the same way, and the GitHub release is published.
 5. The description on Docker Hub is set.
 
+A tag that already has a GitHub release is refused at step 2, so that "Re-run all jobs" cannot replace what was released.
+
 So a version with a chart and a GitHub release is complete. If step 3 fails, the image is in the registries without either.
 For Docker Hub it needs the repository variable `DOCKERHUB_USERNAME` and the secret `DOCKERHUB_ACCESS_TOKEN`.
 
