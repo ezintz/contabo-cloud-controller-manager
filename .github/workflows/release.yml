@@ -1,14 +1,18 @@
 name: Release
 
 # Pushing a tag such as v0.1.0 tests everything once more, builds the image for
-# amd64 and arm64 and the chart, puts both into GitHub's registry (ghcr.io),
-# signs them and publishes a GitHub release.
+# amd64 and arm64 and the chart, puts both into GitHub's registry (ghcr.io) and
+# the image into Docker Hub as well, signs them and publishes a GitHub release.
 #
-# Needs no secret of its own: GitHub's token may write to the registry of the
-# same owner, and cosign signs with the identity of this workflow instead of a
-# key. That signature is recorded in the public log of Sigstore, with the name of
-# the repository. After the first release, the two packages have to be made
-# public by hand in their settings on GitHub.
+# Docker Hub needs the repository variable DOCKERHUB_USERNAME and the secret
+# DOCKERHUB_ACCESS_TOKEN; the token has to be allowed to read, write and delete,
+# or the description cannot be changed. The name is a variable because GitHub
+# blanks a secret's value wherever it appears in a log. ghcr.io needs nothing:
+# GitHub's token may write to the registry of the same owner. cosign signs with
+# the identity of this workflow instead of a key. That signature is recorded in
+# the public log of Sigstore, with the name of the repository. After the first
+# release, the two packages have to be made public by hand in their settings on
+# GitHub.
 
 on:
   push:
@@ -22,44 +26,53 @@ permissions:
 env:
   IMAGE: ghcr.io/ezintz/contabo-cloud-controller-manager
   CHARTS: ghcr.io/ezintz/charts
+  HUB_IMAGE: docker.io/ezintz/contabo-cloud-controller-manager
 
 jobs:
   release:
     runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.image.outputs.digest }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - run: make test
       - run: make chart
 
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - uses: sigstore/cosign-installer@v4.1.4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_ACCESS_TOKEN }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       # The chart takes its own version as the image's tag, so neither has the
       # "v" of the Git tag.
       - run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
 
-      - uses: docker/build-push-action@v7
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         id: image
         with:
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ${{ env.IMAGE }}:${{ env.VERSION }}
+          tags: |
+            ${{ env.IMAGE }}:${{ env.VERSION }}
+            ${{ env.HUB_IMAGE }}:${{ env.VERSION }}
           build-args: |
             VERSION=${{ github.ref_name }}
             COMMIT=${{ github.sha }}
           provenance: mode=max
           sbom: true
-      - name: Sign the image
+      - name: Sign the image in both registries
         env:
           DIGEST: ${{ steps.image.outputs.digest }}
-        run: cosign sign --yes "$IMAGE@$DIGEST"
+        run: cosign sign --yes "$IMAGE@$DIGEST" "$HUB_IMAGE@$DIGEST"
 
       - name: Publish and sign the chart
         run: |
@@ -74,3 +87,41 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes "build/contabo-cloud-controller-manager-$VERSION.tgz"
+
+  # SLSA level 3 provenance for the image on ghcr.io: written and signed by a
+  # builder this workflow cannot change, so the job that publishes cannot forge
+  # it. Referenced by version and not by commit, because slsa-verifier only
+  # accepts a builder named that way.
+  provenance:
+    needs: release
+    permissions:
+      actions: read
+      id-token: write
+      packages: write
+    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_container_slsa3.yml@v2.1.0
+    with:
+      image: ghcr.io/ezintz/contabo-cloud-controller-manager
+      digest: ${{ needs.release.outputs.digest }}
+      registry-username: ${{ github.actor }}
+    secrets:
+      registry-password: ${{ github.token }}
+
+  # Docker Hub has one description per repository, not one per tag, so it is
+  # short and links to the README of the released tag. It waits for the release:
+  # the first push is what creates the repository.
+  dockerhub-description:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sed -e "s/__TAG__/$GITHUB_REF_NAME/g" -e "s/__VERSION__/${GITHUB_REF_NAME#v}/g" README.dockerhub.tmpl.md > "$RUNNER_TEMP/dockerhub.md"
+      # Pinned to a commit because it is handed the Docker Hub token.
+      - uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_ACCESS_TOKEN }}
+          repository: ezintz/contabo-cloud-controller-manager
+          readme-filepath: ${{ runner.temp }}/dockerhub.md
+          short-description: Switches off the Contabo server of a lost Kubernetes node so that its pods can move.

@@ -70,7 +70,7 @@ after Contabo has reported it as stopped, twice.
 | Image for amd64 and arm64 | builds; the arm64 one has fenced nodes in a local cluster, the amd64 one was only built |
 | Helm chart | written, installed and changed in a local cluster; its ServiceMonitor and alerts were only checked against the schemas, the two alerts for a node that is not fenced and those for the firewall also with `promtool` |
 | Opening ports in Contabo's firewall for Services | written, tested in a local Kubernetes against the stand-in. Reading the firewalls was also tried on a real account |
-| Release | image and chart in GitHub's registry, signed with cosign |
+| Release | image and chart in GitHub's registry, signed with cosign; the image also goes to Docker Hub from the first release after 0.1.0 |
 | Load balancers and node addresses, as other cloud controller managers have | missing |
 
 Not known, because it needs the real API: how long after a stop Contabo reports a
@@ -527,9 +527,30 @@ where the corrections were found on a real account.
 ### Release
 
 Pushing a tag such as `v0.1.0` starts `.github/workflows/release.yml`. It puts the
-image into `ghcr.io/ezintz/contabo-cloud-controller-manager` and the chart into
-`ghcr.io/ezintz/charts`, signs both with cosign under the identity of the workflow,
-and publishes a GitHub release. It needs no secrets.
+image into `ghcr.io/ezintz/contabo-cloud-controller-manager` and
+`docker.io/ezintz/contabo-cloud-controller-manager` and the chart into
+`ghcr.io/ezintz/charts`, signs them with cosign under the identity of the workflow,
+and publishes a GitHub release. For Docker Hub it needs the repository variable
+`DOCKERHUB_USERNAME` and the secret `DOCKERHUB_ACCESS_TOKEN`.
+
+To check that what you downloaded was built by that workflow, from the tag you
+expect, with [cosign](https://github.com/sigstore/cosign) (releases after 0.1.0;
+for the chart, put `ghcr.io/ezintz/charts/contabo-cloud-controller-manager` in
+place of the image):
+
+    VERSION=0.1.1
+    cosign verify \
+      --certificate-identity "https://github.com/ezintz/contabo-cloud-controller-manager/.github/workflows/release.yml@refs/tags/v$VERSION" \
+      --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+      "ghcr.io/ezintz/contabo-cloud-controller-manager:$VERSION"
+
+The image on ghcr.io also has SLSA level 3 provenance, which
+[slsa-verifier](https://github.com/slsa-framework/slsa-verifier) checks by digest:
+
+    IMAGE=ghcr.io/ezintz/contabo-cloud-controller-manager
+    DIGEST=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{.Manifest.Digest}}')
+    slsa-verifier verify-image "$IMAGE@$DIGEST" \
+      --source-uri github.com/ezintz/contabo-cloud-controller-manager --source-tag "v$VERSION"
 
 ## Licence
 

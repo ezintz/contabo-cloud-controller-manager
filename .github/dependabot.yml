@@ -1,0 +1,13 @@
+# The workflows name actions by commit, which only stays current if something
+# proposes the newer ones.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
