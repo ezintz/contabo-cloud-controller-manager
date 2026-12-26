@@ -7,7 +7,7 @@ OAPI_CODEGEN = github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0
 ENVTEST = sigs.k8s.io/controller-runtime/tools/setup-envtest@v0.25.3
 ENVTEST_KUBERNETES = 1.37.0
 
-KUBECONFORM = github.com/yannh/kubeconform/cmd/kubeconform@v0.8.0
+KUBECONFORM = v0.8.0
 # The schemas `make chart` compares with, stored so that a failed download cannot stop a
 # release. After raising ENVTEST_KUBERNETES, or when the chart has a new kind of object,
 # change the names or the commits here and run `make chart-schemas`.
@@ -46,16 +46,19 @@ lint:
 	golangci-lint run
 
 # Checks the chart and compares every object it makes with the stored schemas of
-# Kubernetes and the Prometheus operator. Needs helm.
-chart:
-	mkdir -p build
+# Kubernetes and the Prometheus operator. Needs helm, and the network the first time.
+chart: build/kubeconform-$(KUBECONFORM)/kubeconform
 	helm lint --strict $(CHART) --values $(CHART)/ci/test-values.yaml
 	helm template test $(CHART) --namespace kube-system --values $(CHART)/ci/test-values.yaml > build/chart.yaml
-	go run $(KUBECONFORM) -strict -summary -kubernetes-version $(ENVTEST_KUBERNETES) \
+	$< -strict -summary -kubernetes-version $(ENVTEST_KUBERNETES) \
 	  -schema-location '$(SCHEMAS)/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json' \
 	  -schema-location '$(SCHEMAS)/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
 	  build/chart.yaml \
 	  || { echo 'If it "could not find schema": name the kind in the Makefile and run make chart-schemas.' >&2; exit 1; }
+
+build/kubeconform-$(KUBECONFORM)/kubeconform:
+	mkdir -p build
+	GOBIN='$(CURDIR)/$(@D)' go install github.com/yannh/kubeconform/cmd/kubeconform@$(KUBECONFORM)
 
 # Fetches the stored schemas anew, all or none.
 chart-schemas:
