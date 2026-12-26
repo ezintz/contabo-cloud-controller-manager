@@ -320,7 +320,8 @@ All but the first use pods that leave after 30 seconds. Also tried:
   All of this was before a node got 5 more minutes after a cordon.
 - **A lost node gets more time after its cordon.** The cordoned case ran again with that wait, set to one minute
   instead of five. Nothing was stopped in the 45 seconds after the cordon was gone; the stop came after
-  66 seconds and the taint after 88. No confirmed write was lost, and none was there twice.
+  66 seconds and the taint after 88. No confirmed write was lost, and none was there twice. The power
+  loss and the lost leading copy ran once more with it as well, with the taint after 390 and 162 seconds.
 - **Contabo accepts stops and the server runs on**: four stops, an alert, no taint.
 - **The server is started again**: the taint stayed while the boot id was the old one and while
   Contabo said "stopped", and went away 15 seconds after both had changed.
@@ -384,7 +385,7 @@ Kubernetes 1.28 or newer; the kubelets do
 4. Install it, in the dry run:
 
        helm install contabo-cloud-controller-manager \
-         oci://ghcr.io/ezintz/charts/contabo-cloud-controller-manager --version 0.1.0 \
+         oci://ghcr.io/ezintz/charts/contabo-cloud-controller-manager --version 0.2.0 \
          --namespace kube-system --values values.yaml
 
 5. Read the logs of both copies. At the start and then once an hour, each copy
@@ -588,7 +589,7 @@ expect, with [cosign](https://github.com/sigstore/cosign) (releases after 0.1.0;
 for the chart, put `ghcr.io/ezintz/charts/contabo-cloud-controller-manager` in
 place of the image):
 
-    VERSION=0.1.1
+    VERSION=0.2.0
     cosign verify \
       --certificate-identity "https://github.com/ezintz/contabo-cloud-controller-manager/.github/workflows/release.yml@refs/tags/v$VERSION" \
       --certificate-oidc-issuer https://token.actions.githubusercontent.com \
@@ -597,7 +598,7 @@ place of the image):
 From 0.1.2 on, the image on ghcr.io also has SLSA level 3 provenance, which
 [slsa-verifier](https://github.com/slsa-framework/slsa-verifier) checks by digest:
 
-    VERSION=0.1.2
+    VERSION=0.2.0
     IMAGE=ghcr.io/ezintz/contabo-cloud-controller-manager
     DIGEST=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{.Manifest.Digest}}')
     slsa-verifier verify-image "$IMAGE@$DIGEST" \
