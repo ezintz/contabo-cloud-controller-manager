@@ -544,9 +544,10 @@ place of the image):
       --certificate-oidc-issuer https://token.actions.githubusercontent.com \
       "ghcr.io/ezintz/contabo-cloud-controller-manager:$VERSION"
 
-The image on ghcr.io also has SLSA level 3 provenance, which
+From 0.1.2 on, the image on ghcr.io also has SLSA level 3 provenance, which
 [slsa-verifier](https://github.com/slsa-framework/slsa-verifier) checks by digest:
 
+    VERSION=0.1.2
     IMAGE=ghcr.io/ezintz/contabo-cloud-controller-manager
     DIGEST=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{.Manifest.Digest}}')
     slsa-verifier verify-image "$IMAGE@$DIGEST" \

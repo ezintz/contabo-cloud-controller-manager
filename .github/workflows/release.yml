@@ -104,7 +104,8 @@ jobs:
       digest: ${{ needs.release.outputs.digest }}
       registry-username: ${{ github.actor }}
     secrets:
-      registry-password: ${{ github.token }}
+      # Not github.token, which is empty where a called workflow is handed its secrets.
+      registry-password: ${{ secrets.GITHUB_TOKEN }}
 
   # Docker Hub has one description per repository, not one per tag, so it is
   # short and links to the README of the released tag. It waits for the release:
