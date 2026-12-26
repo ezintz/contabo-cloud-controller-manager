@@ -465,6 +465,7 @@ ServiceMonitor and [example alerts](charts/contabo-cloud-controller-manager/aler
 
 | Metric | Meaning |
 | --- | --- |
+| `contabo_ccm_build_info{version,commit,go_version}` | always 1; which version of this program runs. From both copies. Up to 0.1.2 it was exported as `kubernetes_build_info`, which the usual Prometheus alert `KubeVersionMismatch` took for a version of Kubernetes |
 | `contabo_ccm_leading` | 1 on the copy that leads |
 | `contabo_ccm_dry_run` | 1 in a dry run |
 | `contabo_ccm_fence_state{node,state}` | 1 for the state the node's fence is in: `none`, `opened`, `stopping`, `stopped-seen`, `out-of-service` or `damaged` |

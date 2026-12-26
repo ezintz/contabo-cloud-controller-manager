@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -37,14 +38,20 @@ func TestMain(m *testing.M) { kubetest.Main(m) }
 
 var build = sync.OnceValues(func() (string, error) {
 	path := filepath.Join("..", "..", "build", "test", chartName)
-	output, err := exec.Command("go", "build", "-o", path, "../../cmd/contabo-cloud-controller-manager").CombinedOutput()
+	// The same settings as in the Dockerfile.
+	flags := "-X k8s.io/component-base/version.gitVersion=" + testVersion + " -X k8s.io/component-base/version.gitCommit=" + testCommit
+	output, err := exec.Command("go", "build", "-ldflags", flags, "-o", path, "../../cmd/contabo-cloud-controller-manager").CombinedOutput()
 	if err != nil {
 		return "", fmt.Errorf("%w: %s", err, output)
 	}
 	return path, nil
 })
 
-const firstID = 203456781
+const (
+	firstID     = 203456781
+	testVersion = "v9.8.7"
+	testCommit  = "0123abc"
+)
 
 // standIn is a Contabo with the servers of the nodes a, b and c, whose stops
 // work at once.
@@ -473,6 +480,23 @@ func TestNothingButFencing(t *testing.T) {
 		if !strings.Contains(all.logs.String(), fmt.Sprintf("Skipping %q", name)) {
 			t.Errorf("%s runs", name)
 		}
+	}
+}
+
+// kubernetes_build_info is what Prometheus' usual alert KubeVersionMismatch compares
+// among all programs, and this one does not have Kubernetes' version.
+func TestVersionIsNotTakenForKubernetes(t *testing.T) {
+	kubetest.New(t, time.Now(), "a", "b", "c")
+	_, url := standIn(t)
+	p := run(t, kubetest.Kubeconfig(t, "nobody"), "b", configuration(url, ""))
+	eventually(t, "metrics", p.up)
+	metrics := p.metrics()
+	if strings.Contains(metrics, "kubernetes_build_info") {
+		t.Error("kubernetes_build_info is exported")
+	}
+	want := fmt.Sprintf("\ncontabo_ccm_build_info{commit=%q,go_version=%q,version=%q} 1\n", testCommit, runtime.Version(), testVersion)
+	if !strings.Contains(metrics, want) {
+		t.Errorf("missing:%s", want)
 	}
 }
 

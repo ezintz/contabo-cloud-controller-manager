@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"k8s.io/component-base/version"
 
 	"github.com/ezintz/contabo-cloud-controller-manager/internal/fence"
 )
@@ -59,6 +60,18 @@ type Metrics struct {
 	alerts   map[alertKey]time.Time
 	refused  map[string]fence.Refusal
 	checks   map[string]CheckResult
+}
+
+// NewBuildInfo stands in for kubernetes_build_info, which the framework offers. That
+// one is taken for the version of a part of Kubernetes: Prometheus' usual alert
+// KubeVersionMismatch compares it with the cluster's.
+func NewBuildInfo() prometheus.Collector {
+	built := version.Get()
+	g := prometheus.NewGauge(prometheus.GaugeOpts{Name: metricPrefix + "build_info",
+		Help:        "Always 1; the labels are the version of this program, its commit and the version of Go it was built with. From every copy.",
+		ConstLabels: prometheus.Labels{"version": built.GitVersion, "commit": built.GitCommit, "go_version": built.GoVersion}})
+	g.Set(1)
+	return g
 }
 
 // NewMetrics takes the clock that decides when an alert is over; time.Now when

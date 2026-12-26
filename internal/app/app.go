@@ -155,6 +155,7 @@ func (s *settings) load(c *ccmconfig.CompletedConfig) error {
 	s.backend = newBackend(s.config, s.credentialsDir)
 	s.metrics = controller.NewMetrics(!s.config.Fence.Enforce, nil)
 	legacyregistry.RawMustRegister(s.metrics)
+	legacyregistry.RawMustRegister(controller.NewBuildInfo())
 	legacyregistry.RawMustRegister(controller.NewFirewallConfigError(s.config.FirewallError != nil))
 	if s.config.FirewallError != nil {
 		klog.ErrorS(s.config.FirewallError, "Needs attention: the firewall section of the configuration has a mistake. "+
