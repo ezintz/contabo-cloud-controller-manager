@@ -21,7 +21,8 @@ Needs Go, helm (`make test` too: it renders the chart for its rights) and golang
     make test          # downloads a Kubernetes API server into build/ once
     make e2e           # a cluster in containers; takes two hours, ARGS="-cases cut-off" for one case; -keep leaves the cluster
     make lint
-    make chart         # lint, render and check the chart against the schemas
+    make chart         # lint, render and check the chart against the schemas in test/schemas
+    make chart-schemas # fetches those; needed for a new kind of object or another Kubernetes version
     make image
     make generate      # internal/contabo/api.gen.go, after api/corrections.go or api/oapi-codegen.yaml changed
     go test ./internal/fence -run 'TestContaboDown$' -count=1 -v   # one scenario

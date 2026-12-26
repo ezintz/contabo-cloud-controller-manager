@@ -505,6 +505,7 @@ Contabo account; nothing is switched off.
     make e2e         # lose nodes of a local Kubernetes; needs Docker, kubectl and two hours
     make lint
     make chart       # check the chart and what it makes
+    make chart-schemas  # fetch the schemas for that anew, into test/schemas
     make image       # build the image into the local Docker
     make generate    # rewrite the client from api/contabo-v1.yaml
     make update-api  # fetch Contabo's current API description and regenerate
