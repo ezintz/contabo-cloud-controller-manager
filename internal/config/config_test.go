@@ -204,11 +204,12 @@ func TestWarnings(t *testing.T) {
 	c, err := config.Parse([]byte(`
 nodes: [{name: a, instanceId: 101, address: 192.0.2.1}, {name: b, instanceId: 102, address: 192.0.2.2}]
 contabo: {apiURL: "http://stand-in:8080"}
+timing: {resumeDelay: 61m}
 `))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(c.Warnings, "\n"); !strings.Contains(got, "in the clear") || !strings.Contains(got, "nothing will ever be switched off") {
+	if got := strings.Join(c.Warnings, "\n"); !strings.Contains(got, "in the clear") || !strings.Contains(got, "nothing will ever be switched off") || !strings.Contains(got, "timing.resumeDelay is 1h1m0s") {
 		t.Errorf("warnings: %s", got)
 	}
 }

@@ -417,7 +417,7 @@ unless the file is no longer valid YAML.
 | `timing.returnReady` | `2m` | how long a returned node must be Ready |
 | `timing.taintAlert` | `1h` | how long the taint may stay before a person is told |
 | `timing.cooldown` | `1h` | from the end of one fence to the next, on any node |
-| `timing.resumeDelay` | `5m` | from the end of a cordon or pause until a node that is still silent may be switched off |
+| `timing.resumeDelay` | `5m` | from the end of a cordon or pause until a node that is still silent may be switched off; above `1h` the program warns at the start, because no example alert covers this wait |
 | `timing.giveUpLeadingAfter` | `5` | failed calls in a row until another copy is to lead |
 | `contabo.apiURL`, `contabo.loginURL` | Contabo's | other addresses are for a stand-in |
 | `contabo.checkEvery` | `1h` | between two readings of all servers that only show whether login, ids and addresses are right; at least `1m`. After no answer it is five minutes at most |

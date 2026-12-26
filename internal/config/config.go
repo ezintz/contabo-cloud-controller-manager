@@ -26,6 +26,8 @@ const (
 	// A node that is silent for less is usually only restarting or behind a
 	// short network fault.
 	shortestDelay = time.Minute
+	// No alert is meant to fire during the wait after a cordon or pause.
+	longResumeDelay = time.Hour
 
 	// Of the firewall, to keep the calls to Contabo few.
 	shortestCompareEvery = time.Minute
@@ -233,6 +235,9 @@ func Parse(text []byte) (Config, error) {
 
 	c.Firewall, c.FirewallError = c.readFirewall(&f.Firewall)
 
+	if t.ResumeDelay > longResumeDelay {
+		c.Warnings = append(c.Warnings, fmt.Sprintf("timing.resumeDelay is %s: for that long after a cordon or pause a lost node's pods stay stuck, and no example alert says so", t.ResumeDelay))
+	}
 	if n := len(c.Fence.Servers); n < 3 {
 		c.Warnings = append(c.Warnings, fmt.Sprintf("only %d nodes are listed: nothing will ever be switched off, because that needs two other Ready nodes and a majority", n))
 	}
