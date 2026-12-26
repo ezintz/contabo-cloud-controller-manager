@@ -8,13 +8,13 @@ node is out of service, so that pods with volumes start on another node.
 It can also [open ports in Contabo's firewall](#opening-ports-for-services) for Services that
 ask for it. That part is separate, off by default, and has a login of its own.
 
-> **Not tried on a real server yet.** The program, its image and its chart exist
-> and pass their tests. In a local Kubernetes whose three nodes are containers, lost
+> **An early release, not tried on a real server yet.** The program, its image and
+> its chart pass their tests. In a local Kubernetes whose three nodes are containers, lost
 > nodes were switched off and their pods with volumes moved
 > ([what was tried](#what-was-tried-in-a-real-kubernetes)). **Contabo was a stand-in in
 > every test. Against its real API only reading the firewalls was tried
 > ([how](#what-is-known-about-contabos-firewall)); no real server was stopped, and nothing was changed there.**
-> Nothing is released either: there is no image or chart to download.
+> Start with the dry run, which is the default.
 
 ## Why a lost node needs this
 
@@ -70,7 +70,7 @@ after Contabo has reported it as stopped, twice.
 | Image for amd64 and arm64 | builds; the arm64 one has fenced nodes in a local cluster, the amd64 one was only built |
 | Helm chart | written, installed and changed in a local cluster; its ServiceMonitor and alerts were only checked against the schemas, the two alerts for a node that is not fenced and those for the firewall also with `promtool` |
 | Opening ports in Contabo's firewall for Services | written, tested in a local Kubernetes against the stand-in. Reading the firewalls was also tried on a real account |
-| Release workflow | written, never run |
+| Release | image and chart in GitHub's registry, signed with cosign |
 | Load balancers and node addresses, as other cloud controller managers have | missing |
 
 Not known, because it needs the real API: how long after a stop Contabo reports a
@@ -328,8 +328,8 @@ Not shown by that, and open until it is tried on real servers:
 
 ## Install
 
-Nothing is published yet, so this needs an image you built and pushed yourself
-(`image.repository`, `image.tag`). Kubernetes 1.28 or newer; the kubelets do
+The chart and the image are in GitHub's registry and need no login to download.
+Kubernetes 1.28 or newer; the kubelets do
 **not** need `--cloud-provider=external`.
 
 1. Create an API user at Contabo with the small role described above.
@@ -350,7 +350,8 @@ Nothing is published yet, so this needs an image you built and pushed yourself
 
 4. Install it, in the dry run:
 
-       helm install contabo-cloud-controller-manager charts/contabo-cloud-controller-manager \
+       helm install contabo-cloud-controller-manager \
+         oci://ghcr.io/ezintz/charts/contabo-cloud-controller-manager --version 0.1.0 \
          --namespace kube-system --values values.yaml
 
 5. Read the logs of both copies. At the start and then once an hour, each copy
@@ -525,11 +526,10 @@ where the corrections were found on a real account.
 
 ### Release
 
-Pushing a tag such as `v0.1.0` starts `.github/workflows/release.yml`. It has never
-run. It would put the image into `ghcr.io/ezintz/contabo-cloud-controller-manager` and
-the chart into `ghcr.io/ezintz/charts`, sign both with cosign under the identity of
-the workflow, and publish a GitHub release. It needs no secrets; after the first
-release both packages have to be made public by hand.
+Pushing a tag such as `v0.1.0` starts `.github/workflows/release.yml`. It puts the
+image into `ghcr.io/ezintz/contabo-cloud-controller-manager` and the chart into
+`ghcr.io/ezintz/charts`, signs both with cosign under the identity of the workflow,
+and publishes a GitHub release. It needs no secrets.
 
 ## Licence
 
