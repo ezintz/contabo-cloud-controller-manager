@@ -1,8 +1,11 @@
 name: Release
 
-# Pushing a tag such as v0.1.0 tests everything once more, builds the image for
-# amd64 and arm64 and the chart, puts both into GitHub's registry (ghcr.io) and
-# the image into Docker Hub as well, signs them and publishes a GitHub release.
+# Pushing a tag such as v0.1.0 runs everything CI runs and only then builds the
+# image for amd64 and arm64, puts it into GitHub's registry (ghcr.io) and Docker
+# Hub and signs it. Then it gets its provenance. Only when that worked are the
+# chart and the GitHub release published and Docker Hub's description set, so
+# whatever is announced is complete. After a failure in between, the image is in the
+# registries, but no chart and no release name it.
 #
 # Docker Hub needs the repository variable DOCKERHUB_USERNAME and the secret
 # DOCKERHUB_ACCESS_TOKEN; the token has to be allowed to read, write and delete,
@@ -10,18 +13,15 @@ name: Release
 # blanks a secret's value wherever it appears in a log. ghcr.io needs nothing:
 # GitHub's token may write to the registry of the same owner. cosign signs with
 # the identity of this workflow instead of a key. That signature is recorded in
-# the public log of Sigstore, with the name of the repository. After the first
-# release, the two packages have to be made public by hand in their settings on
-# GitHub.
+# the public log of Sigstore, with the name of the repository. Packages that a
+# workflow creates with GitHub's token are as public as the repository.
 
 on:
   push:
     tags: ["v*"]
 
 permissions:
-  contents: write # the release
-  packages: write # the registry
-  id-token: write # the identity cosign signs with
+  contents: read
 
 env:
   IMAGE: ghcr.io/ezintz/contabo-cloud-controller-manager
@@ -29,18 +29,20 @@ env:
   HUB_IMAGE: docker.io/ezintz/contabo-cloud-controller-manager
 
 jobs:
-  release:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  image:
+    needs: checks
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # the registry
+      id-token: write # the identity cosign signs with
     outputs:
       digest: ${{ steps.image.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - run: make test
-      - run: make chart
-
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -74,9 +76,53 @@ jobs:
           DIGEST: ${{ steps.image.outputs.digest }}
         run: cosign sign --yes "$IMAGE@$DIGEST" "$HUB_IMAGE@$DIGEST"
 
+  # SLSA level 3 provenance for the image on ghcr.io: written and signed by a
+  # builder this workflow cannot change, so the job that publishes cannot forge
+  # it. Referenced by version and not by commit, because slsa-verifier only
+  # accepts a builder named that way.
+  #
+  # When a step in its job "provenance / generator" fails, that job still reports
+  # success, and only "provenance / final" fails. "gh run rerun --failed" therefore
+  # repeats "final" alone, which fails again. Rerun the generator by its own id,
+  # and what depends on it, the jobs below included, runs after it:
+  #   gh run view <run> --json jobs
+  #   gh run rerun --job <databaseId of "provenance / generator">
+  provenance:
+    needs: image
+    permissions:
+      actions: read
+      id-token: write
+      packages: write
+    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_container_slsa3.yml@v2.1.0
+    with:
+      image: ghcr.io/ezintz/contabo-cloud-controller-manager
+      digest: ${{ needs.image.outputs.digest }}
+      registry-username: ${{ github.actor }}
+    secrets:
+      # Not github.token, which is empty where a called workflow is handed its secrets.
+      registry-password: ${{ secrets.GITHUB_TOKEN }}
+
+  publish:
+    needs: provenance
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the release
+      packages: write # the registry
+      id-token: write # the identity cosign signs with
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
       - name: Publish and sign the chart
         run: |
           set -o pipefail
+          mkdir -p build
           helm package charts/contabo-cloud-controller-manager --version "$VERSION" --app-version "$VERSION" --destination build
           helm push "build/contabo-cloud-controller-manager-$VERSION.tgz" "oci://$CHARTS" 2>&1 | tee build/push.txt
           digest=$(sed -n 's/^Digest: *//p' build/push.txt)
@@ -88,30 +134,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes "build/contabo-cloud-controller-manager-$VERSION.tgz"
 
-  # SLSA level 3 provenance for the image on ghcr.io: written and signed by a
-  # builder this workflow cannot change, so the job that publishes cannot forge
-  # it. Referenced by version and not by commit, because slsa-verifier only
-  # accepts a builder named that way.
-  provenance:
-    needs: release
-    permissions:
-      actions: read
-      id-token: write
-      packages: write
-    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_container_slsa3.yml@v2.1.0
-    with:
-      image: ghcr.io/ezintz/contabo-cloud-controller-manager
-      digest: ${{ needs.release.outputs.digest }}
-      registry-username: ${{ github.actor }}
-    secrets:
-      # Not github.token, which is empty where a called workflow is handed its secrets.
-      registry-password: ${{ secrets.GITHUB_TOKEN }}
-
   # Docker Hub has one description per repository, not one per tag, so it is
-  # short and links to the README of the released tag. It waits for the release:
-  # the first push is what creates the repository.
+  # short and links to the README of the released tag. It comes last, so that it
+  # never names a version that was not released.
   dockerhub-description:
-    needs: release
+    needs: publish
     runs-on: ubuntu-latest
     permissions:
       contents: read
