@@ -15,9 +15,9 @@ const defaultTimeout = 30 * time.Second
 
 // Contabo switches servers through Contabo's API.
 //
-// Its "stop" is described as powering off a real server. Not tried on the real
-// API: how long a server takes to be reported as stopped, and whether its
-// virtual machine has really ended by then.
+// Its "stop" is described as powering off a real server. Seen once, on one server:
+// it was reported as stopped within about a minute. Not known is whether the
+// virtual machine has always really ended by then.
 type Contabo struct {
 	Client  contabo.ClientWithResponsesInterface
 	Now     func() time.Time // time.Now when nil
