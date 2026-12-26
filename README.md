@@ -317,7 +317,10 @@ All but the first use pods that leave after 30 seconds. Also tried:
   address. A node that was still lost was fenced once the cordon was gone, a second node was Ready again
   or Contabo answered properly. In a later run of the cordoned case alone, the
   metric behind the alert for a cordoned node was 1 while the node was lost and gone after the fence.
-  All of this was before a node got 5 more minutes after a cordon; the case has not run since.
+  All of this was before a node got 5 more minutes after a cordon.
+- **A lost node gets more time after its cordon.** The cordoned case ran again with that wait, set to one minute
+  instead of five. Nothing was stopped in the 45 seconds after the cordon was gone; the stop came after
+  66 seconds and the taint after 88. No confirmed write was lost, and none was there twice.
 - **Contabo accepts stops and the server runs on**: four stops, an alert, no taint.
 - **The server is started again**: the taint stayed while the boot id was the old one and while
   Contabo said "stopped", and went away 15 seconds after both had changed.
