@@ -76,7 +76,8 @@ events.
   reports. Sharing the client would make a stop wait for the check's login, and counting
   its failures would make a leader give up in a healthy cluster.
 - What the controller keeps in memory is lost with leadership, so it can never be the
-  only place for something the next copy has to know.
+  only place for something the next copy has to know. One exception was accepted: when a
+  cordon or a pause was taken away (`fence.Marks`), because Kubernetes does not record it.
 
 ## Calling Contabo
 

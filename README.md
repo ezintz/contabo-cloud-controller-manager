@@ -114,13 +114,17 @@ Before planned work on a node, cordon it, or pause it with the annotation
 If the node is still silent when the cordon or pause ends, it gets **5 more minutes**
 (`timing.resumeDelay`) before its server may be switched off, however long it was silent before: its server
 may still be starting. If it is Ready again in that time, nothing happens. Every
-further cordon or pause starts the 5 minutes anew. They only hold back the beginning of a fence.
-One in which the server was already stopped goes on at once when the cordon or pause ends.
+further cordon or pause starts the 5 minutes anew. They hold back every stop: a fence that had not stopped the
+server yet is dropped and begins anew afterwards, and a server that was stopped before and that Contabo reports as `running`
+is not stopped again until they are over, because somebody may have started it. A
+server that Contabo reports as `stopped` is off, so its node gets the taint without this wait.
 
 **These 5 minutes can be lost.** Nothing on a node says when it was uncordoned, so only the memory of the copy that
 leads has it. If another copy takes over in that time, or the leading one restarts, it does not know that there was a
 cordon, and switches the server of a node that has been silent for 10 minutes off at once. The same goes for a pause whose annotation was removed;
-one that ran out is still on the node and is known to every copy. So uncordon a node
+one that ran out is still on the node and is known to every copy. A cordon that is set and
+removed again within a moment can be missed altogether: the controller looks after every change, but at most once a second, not
+while it waits for an answer from Contabo, and not while its connection to Kubernetes hangs. So uncordon a node
 only once it is Ready, unless its server is meant to be switched off.
 
 A cordon somebody forgot has the same effect: if the node then really fails, the

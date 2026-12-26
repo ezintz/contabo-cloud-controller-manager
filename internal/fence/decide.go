@@ -179,6 +179,10 @@ func (s situation) beforeStop(n Node, r record) Decision {
 		d.Alerts = o.alerts(n)
 		return d
 	}
+	// The mark may have come and gone while nobody led or nothing could be written.
+	if o := s.resuming(n); o != nil {
+		return s.close(n, "dropped before the server was stopped: "+o.reason, false)
+	}
 	if o := s.otherServer(n, r); o != nil {
 		return s.close(n, "dropped before the server was stopped: "+o.reason, false)
 	}
@@ -282,6 +286,9 @@ func (s situation) confirmOff(n Node, r record) Decision {
 		alerts = []Alert{*a}
 	} else if s.age(r.lastStop) >= s.t.RepeatStop {
 		o := s.obstacle(n)
+		if o == nil {
+			o = s.resuming(n)
+		}
 		if o == nil {
 			return s.stop(n, r, "the server still runs after the last stop")
 		}
@@ -458,8 +465,9 @@ func (s situation) obstacle(n Node) *obstacle {
 
 // resuming is an obstacle for a while after the cordon or pause of a lost node
 // ended: whoever ended it may have done so while the server still starts, and
-// the node was silent for long because of their work. It is no part of obstacle,
-// because it only keeps a fence from beginning and must not hold up an open one.
+// the node was silent for long because of their work. It has to be asked before
+// every stop, also a repeated one. It is no part of obstacle, so that it cannot
+// get into the way of the taint for a server that is off.
 func (s situation) resuming(n Node) *obstacle {
 	lifted := s.Marks[n.Name].Lifted
 	// The end of a pause that ran out is still on the Node, so a copy that has

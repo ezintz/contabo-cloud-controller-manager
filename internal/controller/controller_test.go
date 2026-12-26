@@ -556,6 +556,27 @@ contabo_ccm_not_fenced{node="a",reason="resume-delay"} 1
 		p.cluster.Change("a", uncordon)
 		waits(t, p)
 	})
+	// The fence is open and has stopped nothing yet. The cache shows a cordon that is
+	// gone on the API server.
+	t.Run("with a cache that still shows the cordon", func(t *testing.T) {
+		p := start(t)
+		p.cluster.Lose("a", p.clock().Add(-30*time.Minute))
+		p.until("FenceOpened a")
+		p.cluster.Change("a", func(n *corev1.Node) { n.Spec.Unschedulable = true })
+		during, err := liveReader{p.cluster.Interface}.read(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.cluster.Change("a", uncordon)
+		lifted := p.clock()
+		p.c.cached = fixed(during)
+		p.step()
+		p.c.cached = liveReader{p.cluster.Interface}
+		p.until("ServerStopped a")
+		if after := p.clock().Sub(lifted); after < 5*time.Minute || after > 6*time.Minute {
+			t.Errorf("stopped %s after the cordon went: %s", after, p.actions())
+		}
+	})
 	t.Run("and is left alone when it is back in that time", func(t *testing.T) {
 		p, _ := cordoned(t)
 		p.steps(10 * time.Minute)

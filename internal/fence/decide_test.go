@@ -651,32 +651,97 @@ func TestMarkLiftedWhileTheNodeWasThere(t *testing.T) {
 	}
 }
 
-// Only the beginning of a fence waits. After a stop the server may be off, and
-// every further minute only keeps its pods from moving.
-func TestMarkDuringAFenceDoesNotDelayItAfterwards(t *testing.T) {
-	for name, mark := range map[string]struct{ set, lift func(w *world) }{
-		"cordon": {func(w *world) { w.nodes["a"].Cordoned = true }, func(w *world) { w.nodes["a"].Cordoned = false }},
-		"pause":  {func(w *world) { pausedUntil(w.now.Add(time.Hour))(w) }, func(w *world) { delete(w.nodes["a"].Annotations, pauseUntil) }},
+// A fence was opened and nothing stopped yet, so it is dropped and begins anew
+// after the wait.
+func TestMarkEndsBeforeTheFirstStop(t *testing.T) {
+	for name, play := range map[string]func(w *world) (ended time.Time){
+		"the end of the fence could not be written during the cordon": func(w *world) time.Time {
+			w.nodes["a"].Cordoned, w.readOnly = true, true
+			w.run(20 * time.Minute)
+			w.nodes["a"].Cordoned, w.readOnly = false, false
+			return w.now
+		},
+		"nobody led while a pause ran out": func(w *world) time.Time {
+			end := w.now.Add(30 * time.Minute)
+			pausedUntil(end)(w)
+			w.now = end.Add(10 * time.Second)
+			w.newLeader("c")
+			return end
+		},
 	} {
-		for _, deaf := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s, the first stop fails: %t", name, deaf), func(t *testing.T) {
-				w := newWorld(t, 3)
-				w.change("a", func(s *power.MemoryServer) { s.Deaf = deaf })
-				w.lose("a")
-				w.runUntil(fence.ActionStop)
-				mark.set(w)
-				w.run(10 * time.Minute)
-				w.wantChanges("record intent a, stop a")
-				w.change("a", func(s *power.MemoryServer) { s.Deaf = false })
-				mark.lift(w)
-				lifted := w.now
-				w.runUntil(fence.ActionTaint)
-				if after := w.now.Sub(lifted); after > 90*time.Second {
-					t.Errorf("the taint came %s after the mark was gone", after)
-				}
-			})
-		}
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t, 3)
+			w.lose("a")
+			w.runUntil(fence.ActionRecordIntent)
+			ended := play(w)
+			w.runUntil(fence.ActionStop)
+			if after := w.now.Sub(ended); after < 5*time.Minute || after > 6*time.Minute {
+				t.Errorf("stopped %s after the mark was gone", after)
+			}
+			w.wantChanges("record intent a, close a, record intent a, stop a")
+		})
 	}
+}
+
+// The server is off, so waiting would only keep its pods from moving.
+func TestMarkDuringAFenceDoesNotDelayTheTaint(t *testing.T) {
+	for name, mark := range marksOnA {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t, 3)
+			w.lose("a")
+			w.runUntil(fence.ActionStop)
+			mark.set(w)
+			w.run(10 * time.Minute)
+			mark.lift(w)
+			lifted := w.now
+			w.runUntil(fence.ActionTaint)
+			if after := w.now.Sub(lifted); after > 90*time.Second {
+				t.Errorf("the taint came %s after the mark was gone", after)
+			}
+			w.wantChanges(wholeFence)
+		})
+	}
+}
+
+// Contabo says that the server runs. Somebody may have started it under the
+// mark, and it still boots.
+func TestMarkDuringAFenceDelaysTheNextStop(t *testing.T) {
+	stoppedAndMarked := func(t *testing.T, set func(*world)) *world {
+		w := newWorld(t, 3)
+		w.lose("a")
+		w.runUntil(fence.ActionStop)
+		set(w)
+		w.run(10 * time.Minute)
+		w.change("a", func(s *power.MemoryServer) { s.State = fence.PowerRunning })
+		w.run(time.Minute)
+		return w
+	}
+	for name, mark := range marksOnA {
+		t.Run(name, func(t *testing.T) {
+			w := stoppedAndMarked(t, mark.set)
+			mark.lift(w)
+			lifted := w.now
+			w.runUntil(fence.ActionStop)
+			if after := w.now.Sub(lifted); after < 5*time.Minute || after > 6*time.Minute {
+				t.Errorf("stopped again %s after the mark was gone", after)
+			}
+			w.runUntil(fence.ActionTaint)
+			w.wantChanges("record intent a, stop a, stop a, taint a")
+		})
+		t.Run(name+", and it comes back", func(t *testing.T) {
+			w := stoppedAndMarked(t, mark.set)
+			mark.lift(w)
+			w.run(4 * time.Minute)
+			w.startServer("a")
+			w.run(30 * time.Minute)
+			w.wantChanges("record intent a, stop a, close a")
+		})
+	}
+}
+
+var marksOnA = map[string]struct{ set, lift func(w *world) }{
+	"cordon": {func(w *world) { w.nodes["a"].Cordoned = true }, func(w *world) { w.nodes["a"].Cordoned = false }},
+	"pause":  {func(w *world) { pausedUntil(w.now.Add(time.Hour))(w) }, func(w *world) { delete(w.nodes["a"].Annotations, pauseUntil) }},
 }
 
 // What a copy remembers about marks ends with its leadership. The next one does
@@ -1164,6 +1229,9 @@ func TestNeverUnsafeUnderRandomFaults(t *testing.T) {
 			w.now = w.now.Add(4 * time.Second)
 			if len(w.memory.Stops()) > stopsBefore {
 				stops++
+				if at := lifted[d.Node]; !at.Before(w.nodes[d.Node].ReadySince) && before.Now.Sub(at) < 5*time.Minute {
+					t.Fatalf("seed %d: stopped %s %s after its cordon went", seed, d.Node, before.Now.Sub(at))
+				}
 				ready := 0
 				for _, other := range before.Nodes {
 					if other.Name == d.Node && (other.Cordoned || other.Ready != fence.ReadyUnknown || other.OutOfService) || other.Name != d.Node && other.OutOfService {
