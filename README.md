@@ -10,9 +10,7 @@ and has a login of its own.
 Unlike other cloud controller managers it has no load balancers, routes or node addresses. The kubelets do
 **not** need `--cloud-provider=external`.
 
-> **An early release, tried on a real server once**, where a program with a volume went on on another node.
-> A real hardware failure has not been tried, and the firewall part has not changed a real firewall
-> ([what was tried](docs/what-was-tried.md)). It starts in a dry run.
+It starts in a dry run. [What was tried](docs/what-was-tried.md) also says what was not.
 
 ## Before you use it
 

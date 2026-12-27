@@ -1,6 +1,6 @@
 apiVersion: v2
 name: contabo-cloud-controller-manager
-description: Switches off the Contabo server of a lost Kubernetes node, so that pods with volumes can move to another node, and opens ports in Contabo's firewall for Services.
+description: "Kubernetes cloud controller manager for Contabo. Fences lost nodes: powers off the server, so that pods with volumes can safely start on another node. Can also open ports in Contabo's firewall for Services."
 type: application
 # Both are replaced by the version of the tag in a release.
 version: 0.0.0

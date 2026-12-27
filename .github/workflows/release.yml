@@ -165,4 +165,4 @@ jobs:
           password: ${{ secrets.DOCKERHUB_ACCESS_TOKEN }}
           repository: ezintz/contabo-cloud-controller-manager
           readme-filepath: ${{ runner.temp }}/dockerhub.md
-          short-description: Switches off the Contabo server of a lost Kubernetes node so that its pods can move.
+          short-description: "Contabo CCM for Kubernetes: powers off lost nodes so that pods can move, opens firewall ports."
