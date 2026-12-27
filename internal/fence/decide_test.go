@@ -745,7 +745,7 @@ var marksOnA = map[string]struct{ set, lift func(w *world) }{
 }
 
 // What a copy remembers about marks ends with its leadership. The next one does
-// not know of a cordon that is already gone; README.md says so.
+// not know of a cordon that is already gone; docs/lost-nodes.md says so.
 func TestNextCopyDoesNotKnowOfACordon(t *testing.T) {
 	w := newWorld(t, 3)
 	w.nodes["a"].Cordoned = true

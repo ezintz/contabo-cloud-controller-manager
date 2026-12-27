@@ -25,14 +25,15 @@ situation is unclear, the code does nothing and tells a person.
   is named in `api/oapi-codegen.yaml`, followed by `make generate`. Leave out what
   orders, cancels or reinstalls.
 - `internal/fakeapi` is the stand-in for Contabo. It must not import Go's `testing`,
-  so that it can become a program; what tests need is in `fakeapitest`.
+  because `internal/tools/fakecontabo` runs it as a program; what tests need is in `fakeapitest`.
+  It checks every request and every one of its own answers against Contabo's description.
 
 ## Rules for the decision
 
 - The same input gives the same decision. What has to be remembered is an annotation
   on the Node, because the next step may be taken by another copy. The one exception is
   when a cordon or a pause was taken away (`fence.Marks`): Kubernetes does not record that, and a
-  copy that takes over in the minutes after does not know it. This was accepted and is in README.md.
+  copy that takes over in the minutes after does not know it. This was accepted and is in docs/lost-nodes.md.
 - A decision's annotations are written before its action, and the action is not done
   when that write fails.
 - The taint is set only after two readings of `stopped` that began after the last
@@ -117,13 +118,15 @@ shows that two pods writing at once would be noticed.
 
 ## Before a commit
 
+Needs Go, helm and golangci-lint. The other targets are explained in the Makefile.
+
     make test
     make lint
     make chart    # when the chart changed
 
 Comments say what the code cannot: why something is done, or what Contabo or
 Kubernetes does that one would not guess. Words are plain and for someone who runs
-servers, not for someone who knows this code. README.md says what was tried against
+servers, not for someone who knows this code. docs/what-was-tried.md says what was tried against
 the real API; update that when it changes.
 
 The subject of a commit is a plain imperative sentence without a prefix. The body says
