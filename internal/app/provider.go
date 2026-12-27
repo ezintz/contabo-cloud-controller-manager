@@ -16,7 +16,7 @@ func (provider) Initialize(cloudprovider.ControllerClientBuilder, <-chan struct{
 func (provider) LoadBalancer() (cloudprovider.LoadBalancer, bool) { return nil, false }
 func (provider) Instances() (cloudprovider.Instances, bool)       { return nil, false }
 func (provider) InstancesV2() (cloudprovider.InstancesV2, bool)   { return nil, false }
-func (provider) Zones() (cloudprovider.Zones, bool)               { return nil, false }
+func (provider) Zones() (cloudprovider.Zones, bool)               { return nil, false } //nolint:staticcheck // deprecated, but cloudprovider.Interface still asks for it
 func (provider) Clusters() (cloudprovider.Clusters, bool)         { return nil, false }
 func (provider) Routes() (cloudprovider.Routes, bool)             { return nil, false }
 

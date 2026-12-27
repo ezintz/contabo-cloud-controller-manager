@@ -56,9 +56,11 @@ one boot id; the runner mounts a file over it, because the taint is only cleared
 The framework ends the process when leadership is lost, and that is also the only way to give it up. A restarted
 copy often won the lease back from itself, so `internal/app/standaside.go` makes it wait first.
 
-`k8s.io/*` stays at the minor version `sigs.k8s.io/controller-runtime` was built for, which only tests use.
+All `k8s.io/*` modules have the same minor version, also `k8s.io/apiextensions-apiserver`, which only
+`sigs.k8s.io/controller-runtime` brings in (for tests) and which Dependabot leaves behind: then nothing compiles.
+It may be newer than the version controller-runtime was built for, as long as the tests pass.
 Raising it also means raising the versions in the Makefile and `kindNodeImage` in `test/e2e/setup.go`; nothing
-checks that they agree.
+checks that they agree. `kindNodeImage` is still 1.37, because kind had no image for 1.38.
 
 In `internal/fakeapi`, handlers run while `Server.mu` is held and must not call the exported methods, which take
 the same lock. Its servers change status by the clock given in `Options.Now`, which tests move by hand.

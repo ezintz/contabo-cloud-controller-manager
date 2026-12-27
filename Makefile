@@ -5,7 +5,7 @@ OAPI_CODEGEN = github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0
 # The Kubernetes API server the tests start (internal/kubetest). Take the minor
 # version of k8s.io/client-go in go.mod.
 ENVTEST = sigs.k8s.io/controller-runtime/tools/setup-envtest@v0.25.3
-ENVTEST_KUBERNETES = 1.37.0
+ENVTEST_KUBERNETES = 1.38.0
 
 KUBECONFORM = v0.8.0
 # The schemas `make chart` compares with, stored so that a failed download cannot stop a
