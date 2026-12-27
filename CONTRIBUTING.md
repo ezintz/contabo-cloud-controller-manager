@@ -32,7 +32,7 @@ situation is unclear, the code does nothing and tells a person.
 - The same input gives the same decision. What has to be remembered is an annotation
   on the Node, because the next step may be taken by another copy. The one exception is
   when a cordon or a pause was taken away (`fence.Marks`): Kubernetes does not record that, and a
-  copy that takes over in the minutes after does not know it. This was accepted and is in README.md.
+  copy that takes over in the minutes after does not know it. This was accepted and is in docs/lost-nodes.md.
 - A decision's annotations are written before its action, and the action is not done
   when that write fails.
 - The taint is set only after two readings of `stopped` that began after the last
@@ -123,7 +123,7 @@ shows that two pods writing at once would be noticed.
 
 Comments say what the code cannot: why something is done, or what Contabo or
 Kubernetes does that one would not guess. Words are plain and for someone who runs
-servers, not for someone who knows this code. README.md says what was tried against
+servers, not for someone who knows this code. docs/what-was-tried.md says what was tried against
 the real API; update that when it changes.
 
 The subject of a commit is a plain imperative sentence without a prefix. The body says

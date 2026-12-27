@@ -15,7 +15,7 @@ nodes: []
 # the login does not end up in Helm's own records. A change needs no restart.
 credentialsSecret: ""
 
-# Waits and limits; what is left out gets the default from the README.
+# Waits and limits; what is left out gets the default from docs/configuration.md in the repository.
 timing: {}
 #  delay: 10m              # how long a node must be silent
 #  confirmGap: 15s         # between the two readings of "stopped"
@@ -36,7 +36,7 @@ contabo: {}
 
 # Opens ports in Contabo's firewall for Services of the type LoadBalancer that have the
 # annotation contabo-ccm.ezintz.github.io/open-firewall: "true", and closes them again.
-# Read "Opening ports for Services" in the README first.
+# Read docs/firewall.md in the repository first.
 firewall:
   enabled: false
   # A dry run of its own: while true, it only says what it would open and close.
