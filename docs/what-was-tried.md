@@ -1,26 +1,18 @@
 # What was tried
 
-## What was tried on a real server
+## On a real server
 
-Once, with version 0.1.0 and with the default times:
+Once, with version 0.1.0 and the default times. The kubelet of a node was frozen. 10 minutes after Kubernetes missed
+the node, the controller cut the server's power. About a minute later it had read `stopped` twice and set the taint, and
+a program with a volume on replicated storage wrote again on another node. No data was broken. After a person had started the server, the taint went away within minutes.
 
-- The kubelet of a node was frozen. 10 minutes after Kubernetes missed the node, the controller cut the
-  server's power through Contabo's API.
-- It read `stopped` twice and set the taint about a minute later.
-- A program with a volume on replicated storage wrote again on another node about a minute after the power was cut. No data was broken.
-- After a person had started the server, the taint went away within minutes.
+## In a local Kubernetes
 
-**Not tried**: a real hardware failure, and the part for the firewall changing a real firewall.
+`make e2e` runs Kubernetes 1.37 with three control plane nodes in containers and a stand-in for Contabo that kills a
+node's container. A StatefulSet and a Deployment write to volumes every second. It ran twice from beginning to end,
+before the firewall part was written. No confirmed write was lost in any fence, and none was there twice.
 
-## What was tried in a real Kubernetes
-
-`make e2e` starts Kubernetes 1.37 with three control plane nodes in local containers,
-installs the image and the chart as they are, and loses nodes. A stand-in answers for
-Contabo: a stop kills the node's container, and it says "stopped" only once the container is
-gone. A StatefulSet and a Deployment write a numbered line to a volume every second.
-It ran twice from beginning to end, 1 hour 40 minutes each, before the part for the firewall was written. In the table are the seconds
-from the fault to the taint and to the first write of the StatefulSet's new pod, in the first and
-the second run. In every fence no confirmed write was lost, and none was there twice.
+Seconds from the fault, in the first and the second run, with a delay of one minute instead of ten:
 
 | Case | Taint | First new write |
 | --- | ---: | ---: |
@@ -29,55 +21,30 @@ the second run. In every fence no confirmed write was lost, and none was there t
 | The leading copy ran on the lost node | 148, 139 | 167, 158 |
 | Only the kubelet died, on the node of the leading copy | 270, 260 | 292, 289 |
 
-All but the first use pods that leave after 30 seconds. Also tried:
+All but the first use pods that leave after 30 seconds. With the usual delay a fence takes about twelve minutes.
 
-- **Without the controller** (dry run) both pods were still stuck 17 minutes after a power loss.
-  Kubernetes detached the Deployment's volume 361 seconds after its old pod had been
-  deleted by force, in both runs.
-- **No server was stopped and no taint set** while the node was cordoned, while two of three nodes
-  were down or silent, and while Contabo was unreachable or answered nonsense, such as "stopped" for another
-  address. A node that was still lost was fenced once the cordon was gone, a second node was Ready again
-  or Contabo answered properly. In a later run of the cordoned case alone, the
-  metric behind the alert for a cordoned node was 1 while the node was lost and gone after the fence.
-  All of this was before a node got 5 more minutes after a cordon.
-- **A lost node gets more time after its cordon.** The cordoned case ran again with that wait, set to one minute
-  instead of five. Nothing was stopped in the 45 seconds after the cordon was gone; the stop came after
-  66 seconds and the taint after 88. No confirmed write was lost, and none was there twice. The power
-  loss and the lost leading copy ran once more with it as well, with the taint after 390 and 162 seconds.
-- **Contabo accepts stops and the server runs on**: four stops, an alert, no taint.
-- **The server is started again**: the taint stayed while the boot id was the old one and while
-  Contabo said "stopped", and went away 15 seconds after both had changed.
-- **A cross-check without the controller**: with the taint set by hand on a node that is cut off, the
-  old pod wrote on for 15 to 20 seconds beside the new one. The test noticed that.
+- **Without the controller** both pods were still stuck 17 minutes after a power loss.
+- **Nothing was stopped or tainted** while the node was cordoned, while two of three nodes were down or silent, and
+  while Contabo was unreachable or answered nonsense.
+- **After a cordon**, with the wait set to one minute, the stop came after 66 seconds. This ran once, later.
+- **When Contabo accepted stops and the server ran on**, there were four stops, an alert and no taint.
+- **The taint stayed** while the boot id was the old one or Contabo said `stopped`.
+- **With the taint set by hand** on a node that was only cut off, the old pod wrote on for 15 to 20 seconds beside the
+  new one. The test noticed that.
+- **The firewall part**: a Service got an allowed port opened and another one refused, kept its port when it was made
+  again within the delay, and lost it when it was deleted for good. With this part in the program, only this case and the
+  power loss ran.
 
-With the part for the firewall in the program, two cases ran once. The power loss went
-as before (taint after 392 seconds, first new write after 403, none lost or there twice). In the case for the
-firewall a Service got tcp 443 opened on all servers and tcp 6443, which was not allowed, refused; made again
-within the delay it kept its port without a write to Contabo; deleted for good, its port closed after the 40
-seconds set for the test. The firewall somebody else manages stayed as it was. The other nine cases did not
-run again with this part.
+## Contabo's firewall
 
-In the second run one check failed: with two nodes lost, the test looked for the reason
-in the events of the wrong one. The check was corrected. The program had done the right thing.
+By hand on a real account: the rules of several firewalls add up, a server on none is open on every port, and new rules
+are in effect after a few seconds. The program's own code only listed the real firewalls.
 
-Kubernetes reports a node as lost after 43 to 54 seconds, or about 70 when its own controller
-manager led on that node. From the intent to the taint it took 22 to 41 seconds, and from there
-to the first new write 2 to 28. With the usual ten minutes of delay this adds up to about twelve
-minutes.
+## Not tried
 
-Not shown by that. The [one test on a real server](#what-was-tried-on-a-real-server) showed some of it, once:
-
-- everything about Contabo itself: how long a stop takes (there about a minute at most), whether "stopped" always means that the
-  virtual machine has ended, what a server that hangs is reported as, and whether the small
-  role [described above](../README.md#read-this-before-you-think-of-using-it) is enough and is enforced.
-- real storage. One kind worked there; no other was tried. The test's volumes are a directory all nodes share, with a small
-  driver that attaches it to one node at a time. A real one takes its own time to
-  attach, may refuse while it believes the lost node still uses the volume, and needs its own
-  controller to be running on a node that is left.
-- a real power cut. A killed container leaves the kernel and its cache behind, so what a database
-  makes of a disk that lost its last writes is not tested.
-- a new boot id. All containers share one kernel, so a node that is started again reports the
-  old one, and the taint rightly stayed. The test then gives the node an id of its own at every start.
-  The real server reported a new one, or its taint would have stayed.
-- the usual ten minutes. The test uses the shortest delay the program takes, one minute; the real server was
-  switched off after ten.
+- A real hardware failure, and what Contabo reports for a server that hangs or is cut off.
+- Whether `stopped` always means that the virtual machine has ended.
+- Whether the small roles for the API users are enough and are enforced.
+- Other storage than the one kind on the real server. A driver may take its own time to attach a volume, or refuse while
+  it believes that the lost node still uses it.
+- Creating a real firewall, writing its rules and assigning servers by this program.

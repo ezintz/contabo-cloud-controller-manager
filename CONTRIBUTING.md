@@ -25,7 +25,8 @@ situation is unclear, the code does nothing and tells a person.
   is named in `api/oapi-codegen.yaml`, followed by `make generate`. Leave out what
   orders, cancels or reinstalls.
 - `internal/fakeapi` is the stand-in for Contabo. It must not import Go's `testing`,
-  so that it can become a program; what tests need is in `fakeapitest`.
+  because `internal/tools/fakecontabo` runs it as a program; what tests need is in `fakeapitest`.
+  It checks every request and every one of its own answers against Contabo's description.
 
 ## Rules for the decision
 
@@ -116,6 +117,8 @@ fenced at the end, once the one thing that held it back is gone, and `without-fe
 shows that two pods writing at once would be noticed.
 
 ## Before a commit
+
+Needs Go, helm and golangci-lint. The other targets are explained in the Makefile.
 
     make test
     make lint

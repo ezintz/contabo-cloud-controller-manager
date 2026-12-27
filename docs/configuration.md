@@ -1,9 +1,8 @@
 # Configuration
 
-The chart writes this file from its values; the program reads it at the start
-(`--cloud-config`). A misspelt key, a time without a unit, and a node, id or address
-that is listed twice are refused, and the program does not start. A mistake in the `firewall` section only switches that part off,
-unless the file is no longer valid YAML.
+The chart writes this file from its [values](../charts/contabo-cloud-controller-manager/values.yaml). A misspelt key, a time without a unit, or a node, id or address that is
+listed twice keeps the program from starting. A mistake in the `firewall` section only switches that part off, unless
+the file is no longer valid YAML.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -29,30 +28,11 @@ unless the file is no longer valid YAML.
 | `firewall.closeDelay` | `5m` | from the last Service that asked until a port closes |
 | `firewall.compareEvery` | `5m` | how often the firewall is compared when no Service changes; at least `1m` |
 
-The login is read from the files `client-id`, `client-secret`, `api-user` and
-`api-password` in `--contabo-credentials-dir` before every call, so a changed Secret
-needs no restart. The one for the firewall is read in the same way from
-`--contabo-firewall-credentials-dir`. `--node-name`, or the variable `NODE_NAME`, says which node a copy
-runs on. The remaining flags are those of every cloud controller manager. Its usual
-controllers (`cloud-node-controller`, `cloud-node-lifecycle-controller`,
-`service-lb-controller`, `node-route-controller`) are off, and refuse to work when
-switched on, because nothing is behind them yet.
+A changed login needs no restart: the files `client-id`, `client-secret`, `api-user` and `api-password` are read before
+every call.
 
 ## Rights in the cluster
 
-| Right | Why |
-| --- | --- |
-| list, watch `nodes` | which nodes are silent and how many are Ready |
-| patch `nodes`, only the configured ones and not in a dry run | the record of a fence and the taint |
-| list, watch `pods` in all namespaces | whether a pod is stuck on a lost node |
-| list, watch `volumeattachments` | whether a volume is still attached there |
-| get, update one `lease`, create `leases`, in its own namespace | which copy leads |
-| create, patch `events` in `default` and its own namespace | telling what happens; events about nodes are kept in `default` |
-| list, watch `services` in all namespaces, only with `firewall.enabled` | which Services ask for ports |
-| create, patch `events` in all namespaces, only with `firewall.enabled` | events about a Service are kept in its namespace |
-
-It has no right to read Secrets: the kubelet mounts the login into the pod. Reading
-pods does show their environment, though not the Secrets behind it.
-
-Patching a node is a strong right: whoever takes over the controller can taint any
-configured node and have its pods removed by force.
+The controller cannot read Secrets. Its strongest right is to patch the configured nodes, which a dry run does not have:
+whoever takes over the controller can taint any of them and have its pods removed by force. The others are explained in
+the chart's [rbac.yaml](../charts/contabo-cloud-controller-manager/templates/rbac.yaml).
